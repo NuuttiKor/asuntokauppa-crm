@@ -7,6 +7,7 @@ import { Icon } from "../components/icons";
 import { Avatar, EmptyState, fmtDate } from "../components/ui";
 import { IssueList } from "./Issues";
 import { PropertyMarketing } from "../components/PropertyMarketing";
+import { PropertyContracts } from "./contracts";
 import { PropertyInterest } from "./leads/PropertyInterest";
 import { PROPERTY_STATUSES, PROPERTY_STATUS_LABELS, type Issue, type Property } from "../../shared/constants";
 
@@ -126,6 +127,7 @@ export function PropertyDetail({ id, onNewIssue }: { id: number; onNewIssue: (d:
             <IssueList issues={related} />
           </section>
           <PropertyMarketing propertyId={p.id} />
+          <PropertyContracts propertyId={p.id} />
           <Timeline entityType="property" entityId={p.id} refreshKey={p.updated_at} />
         </main>
         <aside className="detail-side">

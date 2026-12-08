@@ -5,6 +5,7 @@ import { ensureMigrated } from "./migrate";
 import { leadRoutes } from "./leads";
 import integrationRoutes from "./integrations/routes";
 import { marketing, marketingIngest } from "./marketing";
+import contracts from "./contracts";
 import {
   ISSUE_STATUSES,
   PROPERTY_STATUSES,
@@ -418,6 +419,8 @@ app.get("/activity", async (c) => {
         WHEN 'marketing_event' THEN (SELECT title FROM marketing_events WHERE id = a.entity_id)
         WHEN 'lead' THEN (SELECT COALESCE(l.title, c.name, 'Liidi') FROM leads l LEFT JOIN contacts c ON c.id = l.contact_id WHERE l.id = a.entity_id)
         WHEN 'contact' THEN (SELECT COALESCE(name, email, phone) FROM contacts WHERE id = a.entity_id)
+        WHEN 'contract' THEN (SELECT title FROM contracts WHERE id = a.entity_id)
+        WHEN 'contract_template' THEN (SELECT name FROM contract_templates WHERE id = a.entity_id)
       END AS entity_title
     FROM activity_log a`;
   const stmt = type && id
@@ -463,6 +466,8 @@ app.post("/import/properties", async (c) => {
 app.route("/", integrationRoutes);
 // Markkinoinnin tilannekuva, ks. worker/marketing.ts
 app.route("/marketing", marketing);
+// Kauppakirjat (worker/contracts.ts)
+app.route("/contracts", contracts);
 
 app.all("*", (c) => c.json({ error: "Ei löytynyt" }, 404));
 

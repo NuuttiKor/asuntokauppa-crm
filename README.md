@@ -13,6 +13,11 @@ Cloudflare Access (kirjautuminen Google-tunnuksilla), React + Vite (käyttöliit
 - **Kohteet**: tila (tuleva, markkinoinnissa, varattu, myyty, arkisto), perustiedot, vastuuhenkilö,
   linkki Google Drive -kansioon, **katselukerrat** (yhteensä, 7 pv ja 30 päivän kaavio).
 - **Tapahtumaloki**: jokainen luonti, muutos ja kommentti tallentuu käyttäjän nimellä.
+- **Kauppakirjat** (`/kauppakirjat`): kauppakirja laaditaan kohteen ja osapuolten tiedoista muokattavaan pohjaan,
+  esikatsellaan A4-sivuna ja tulostetaan tai tallennetaan PDF:ksi selaimen tulostusikkunasta. Mukana oletuspohjat
+  asunto-osakkeen ja kiinteistön kauppaan. **Oletuspohjat ovat esimerkkejä, jotka on tarkistettava juristilla.**
+  Ylläpitäjä voi merkitä pohjan juristin tarkistamaksi; tekstin muuttaminen poistaa merkinnän. Henkilötunnukset
+  eivät näy tapahtumalokissa.
 - **Tiimi**: roolit johto / markkinointi / myynti. Ensimmäinen kirjautuja on ylläpitäjä.
 - **Pikanäppäimet**: `⌘K` haku ja komennot, `C` uusi tehtävä, `G` + `H/T/K/M/A` siirtyminen.
 - **Mobiili**: alapalkki, pikalisäyspainike, voi lisätä kotinäytölle sovelluksena.

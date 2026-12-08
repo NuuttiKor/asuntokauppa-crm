@@ -1,0 +1,122 @@
+/* Kauppakirjat */
+
+/* --- Asiakirja (esikatselu ja tuloste) --- */
+.ck-doc { position: relative; width: 794px; min-height: 1123px; padding: 68px 72px 80px; background: #fff; color: #111; font-family: "Helvetica Neue", Arial, sans-serif; font-size: 13.5px; line-height: 1.55; font-weight: 400; }
+.ck-doc h1 { font-family: "Montserrat", sans-serif; font-size: 24px; font-weight: 700; letter-spacing: .06em; color: #06402b; margin: 0 0 2px; text-align: center; }
+.ck-doc h1 + h2 { text-align: center; font-weight: 600; font-size: 14px; margin: 0 0 22px; color: #333; border: 0; text-transform: none; letter-spacing: 0; }
+.ck-doc h2 { font-family: "Montserrat", sans-serif; font-size: 13px; font-weight: 700; color: #06402b; margin: 20px 0 6px; padding-bottom: 3px; border-bottom: 1px solid #cfe0d6; break-after: avoid; page-break-after: avoid; }
+.ck-doc p { margin: 0 0 9px; orphans: 3; widows: 3; }
+.ck-doc ul { margin: 0 0 9px; padding-left: 20px; }
+.ck-doc li { margin: 1px 0; }
+.ck-doc strong { font-weight: 700; }
+.ck-missing { display: inline-block; min-width: 90px; padding: 0 4px; border-radius: 3px; background: #fff3c4; color: #8a6d00; font-size: .85em; font-style: italic; border-bottom: 1px solid #c9a300; }
+.ck-signs { display: grid; grid-template-columns: 1fr 1fr; gap: 34px 40px; margin-top: 30px; break-inside: avoid; page-break-inside: avoid; }
+.ck-sign { break-inside: avoid; }
+.ck-sign-line { height: 46px; border-bottom: 1px solid #111; }
+.ck-sign-role { font-size: 11px; color: #555; margin-top: 4px; text-transform: uppercase; letter-spacing: .05em; }
+.ck-sign-name { font-weight: 600; }
+.ck-pagebreak { break-after: page; page-break-after: always; height: 0; }
+.ck-watermark { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; font-family: "Montserrat", sans-serif; font-weight: 700; font-size: 120px; letter-spacing: .1em; color: rgba(6, 64, 43, .07); transform: rotate(-30deg); overflow: hidden; }
+
+.ck-preview { background: var(--bg-2); padding: 12px; overflow: auto; min-height: 100%; }
+.ck-preview-page { width: 794px; margin: 0 auto; box-shadow: 0 2px 16px rgba(0,0,0,.14); border-radius: 2px; }
+
+.ck-print-root { display: none; }
+
+@page { size: A4; margin: 16mm 18mm 18mm; @bottom-center { content: counter(page) " / " counter(pages); font: 9pt Arial, sans-serif; color: #666; } }
+
+@media print {
+  html, body { background: #fff !important; }
+  body.ck-printing > *:not(.ck-print-root) { display: none !important; }
+  body.ck-printing .ck-print-root { display: block; }
+  .ck-print-root .ck-doc { width: auto; min-height: 0; padding: 0; font-size: 10.5pt; }
+  .ck-print-root .ck-doc h1 { font-size: 18pt; }
+  .ck-print-root .ck-watermark { position: fixed; font-size: 110pt; }
+  .ck-print-root .ck-missing { background: none; color: transparent; border-bottom: 1px solid #111; min-width: 120px; }
+  * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}
+
+/* --- Listanäkymä --- */
+.ck-list { padding-bottom: 60px; }
+.ck-row { display: grid; grid-template-columns: 56px minmax(0, 2fr) minmax(0, 1.4fr) 190px 150px; align-items: center; gap: 12px; min-height: 52px; padding: 8px 24px; border-bottom: 1px solid var(--border); }
+.ck-row:hover { background: var(--hover); }
+.ck-row-title { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ck-row-sub { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ck-badge { display: inline-flex; align-items: center; gap: 6px; height: 22px; padding: 0 8px; border-radius: 11px; font-size: 12px; font-weight: 500; background: color-mix(in srgb, currentColor 12%, transparent); white-space: nowrap; }
+.ck-badge::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+.ck-st-luonnos { color: #8a8f98; }
+.ck-st-tarkistettavana { color: #d69e00; }
+.ck-st-valmis { color: #26a2ce; }
+.ck-st-allekirjoitettu { color: #2f9e5f; }
+.ck-st-peruttu { color: #b04a4a; }
+
+/* --- Editori --- */
+.ck-editor { display: grid; grid-template-columns: minmax(360px, 460px) minmax(0, 1fr); height: calc(100dvh - 52px); }
+.ck-form { overflow: auto; border-right: 1px solid var(--border); padding: 16px 18px 80px; display: flex; flex-direction: column; gap: 16px; background: var(--panel); }
+.ck-editor .ck-preview { height: 100%; }
+.ck-head-status select { height: 30px; padding: 0 8px; border-radius: 6px; background: var(--panel); max-width: 46vw; }
+.ck-title-input { font-size: 18px; font-weight: 700; border: 0; padding: 4px 0; width: 100%; }
+.ck-title-input:focus { outline: none; }
+.ck-section { display: flex; flex-direction: column; gap: 8px; }
+.ck-section > h3 { margin: 0; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--accent); }
+.ck-field { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--muted); }
+.ck-field input, .ck-field select, .ck-field textarea { color: var(--text); font-size: 14px; background: var(--panel); width: 100%; }
+.ck-field textarea { resize: vertical; min-height: 60px; line-height: 1.45; }
+.ck-field-hint { font-size: 11px; color: var(--muted); }
+.ck-field-warn { font-size: 11px; color: var(--danger); }
+.ck-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.ck-fields .ck-wide { grid-column: 1 / -1; }
+.ck-party { border: 1px solid var(--border); border-radius: var(--radius); padding: 10px; display: flex; flex-direction: column; gap: 8px; background: var(--bg); }
+.ck-party-head { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 13px; }
+.ck-party-head select { margin-left: auto; height: 28px; font-size: 12px; max-width: 55%; }
+.ck-banner { border-radius: var(--radius); padding: 10px 12px; font-size: 13px; line-height: 1.45; border: 1px solid; }
+.ck-banner-warn { background: #fff8e1; border-color: #f0d27a; color: #6b5200; }
+.ck-banner-ok { background: var(--brand-mint); border-color: var(--brand-light); color: var(--brand); }
+.ck-banner-info { background: var(--bg-2); border-color: var(--border); color: var(--text-2); }
+@media (prefers-color-scheme: dark) {
+  .ck-banner-warn { background: #3a3110; border-color: #6b5a1c; color: #f2dc9b; }
+  .ck-banner-ok { background: #173227; border-color: #2e5a44; color: var(--brand-light); }
+}
+.ck-missing-list { margin: 6px 0 0; padding-left: 18px; columns: 2; font-size: 12px; }
+.ck-saving { font-size: 12px; color: var(--muted); min-width: 80px; text-align: right; }
+.ck-menu { position: relative; }
+.ck-menu-pop { position: absolute; right: 0; top: 36px; z-index: 30; min-width: 230px; background: var(--panel); border: 1px solid var(--border-strong); border-radius: 10px; box-shadow: 0 12px 40px rgba(0,0,0,.2); padding: 6px; display: flex; flex-direction: column; }
+.ck-menu-pop button { text-align: left; border: 0; background: transparent; padding: 8px 10px; border-radius: 6px; cursor: pointer; }
+.ck-menu-pop button:hover { background: var(--hover); }
+.ck-menu-pop .danger { color: var(--danger); }
+.ck-mobile-tabs { display: none; }
+.ck-history { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; font-size: 12.5px; color: var(--text-2); }
+.ck-history li { display: flex; gap: 8px; align-items: flex-start; line-height: 1.45; }
+
+/* --- Pohjaeditori --- */
+.ck-tpl-editor { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); height: calc(100dvh - 52px); }
+.ck-tpl-left { display: flex; flex-direction: column; gap: 10px; padding: 14px 18px; overflow: auto; border-right: 1px solid var(--border); background: var(--panel); }
+.ck-tpl-body { flex: 1; min-height: 360px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px; line-height: 1.5; resize: vertical; background: var(--bg); }
+.ck-chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.ck-chips button { height: 24px; padding: 0 8px; border-radius: 12px; border: 1px solid var(--border); background: var(--bg); font-size: 12px; cursor: pointer; }
+.ck-chips button:hover { background: var(--hover); border-color: var(--border-strong); }
+.ck-help { font-size: 12px; color: var(--text-2); line-height: 1.6; }
+.ck-help code { background: var(--bg-2); padding: 1px 4px; border-radius: 4px; }
+.ck-tpl-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; padding: 16px 24px 60px; }
+
+/* --- Kohteen kauppakirjat --- */
+.ck-prop-list { border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
+.ck-prop-row { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-bottom: 1px solid var(--border); }
+.ck-prop-row:last-child { border-bottom: 0; }
+.ck-prop-row:hover { background: var(--hover); }
+
+@media (max-width: 860px) {
+  .ck-row { grid-template-columns: minmax(0, 1fr) auto; padding: 10px 16px; }
+  .ck-row .ck-col-id, .ck-row .ck-col-parties, .ck-row .ck-col-meta { display: none; }
+  .ck-editor, .ck-tpl-editor { display: block; height: auto; }
+  .ck-mobile-tabs { display: flex; gap: 4px; padding: 8px 16px; border-bottom: 1px solid var(--border); position: sticky; top: calc(52px + env(safe-area-inset-top)); z-index: 4; background: var(--bg); }
+  .ck-mobile-tabs .tab { flex: 1; height: 32px; }
+  .ck-editor[data-tab="esikatselu"] .ck-form, .ck-editor[data-tab="tiedot"] .ck-preview { display: none; }
+  .ck-tpl-editor[data-tab="esikatselu"] .ck-tpl-left, .ck-tpl-editor[data-tab="tiedot"] .ck-preview { display: none; }
+  .ck-form, .ck-tpl-left { border-right: 0; padding: 14px 16px 100px; }
+  .ck-preview { min-height: 70vh; padding: 8px; }
+  .ck-fields { grid-template-columns: 1fr; }
+  .ck-missing-list { columns: 1; }
+  .ck-hide-mobile { display: none !important; }
+  .ck-tpl-cards { grid-template-columns: 1fr; padding: 12px 16px 100px; }
+}
