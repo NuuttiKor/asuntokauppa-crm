@@ -37,11 +37,12 @@ export function PropertiesView({ onNew }: { onNew: () => void }) {
         <button className="btn btn-primary hide-mobile" onClick={onNew}><Icon name="plus" size={14} />Uusi kohde</button>
       </header>
       {visible.length === 0 ? (
-        <EmptyState title="Ei kohteita">Lisää kohde +-painikkeella tai tuo kohteet Google Sheetsistä.</EmptyState>
+        <EmptyState title="Ei kohteita">Sivuston kohteet tulevat tänne automaattisesti, kun WordPress-lisäosan CRM-silta on päällä. Voit myös lisätä kohteen +-painikkeella.</EmptyState>
       ) : (
         <div className="cards">
           {visible.map((p) => (
             <Link key={p.id} to={`/kohteet/${p.id}`} className="card">
+              {p.image_url && <img className="card-img" src={p.image_url} alt="" loading="lazy" />}
               <div className="card-top">
                 <PropertyStatusBadge status={p.status} />
                 <Avatar user={users.find((u) => u.id === p.owner_id)} size={20} />
@@ -59,6 +60,7 @@ export function PropertiesView({ onNew }: { onNew: () => void }) {
                   <span className="muted">· {p.views_7d ?? 0} / 7 pv</span>
                 </span>
                 {!!p.open_issues && <span className="stat"><Icon name="issues" size={14} />{p.open_issues}</span>}
+                {!!p.web_published && <span className="stat muted" title="Näkyy asuntokauppa.comissa">verkossa</span>}
               </div>
             </Link>
           ))}

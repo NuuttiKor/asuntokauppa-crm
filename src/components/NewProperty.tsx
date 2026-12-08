@@ -10,10 +10,10 @@ export function NewPropertyModal({ onClose }: { onClose: () => void }) {
   const { navigate } = useRouter();
   const [f, setF] = useState({
     title: "", address: "", postal_code: "", city: "", property_type: "", rooms: "",
-    size_m2: "", price: "", status: "tuleva" as PropertyStatus, owner_id: me?.id ?? "", drive_url: "",
+    size_m2: "", price: "", status: "tuleva" as PropertyStatus, owner_id: me?.id ?? "", drive_url: "", web_published: false,
   });
   const [saving, setSaving] = useState(false);
-  const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
+  const set = (k: Exclude<keyof typeof f, "web_published">) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -24,6 +24,7 @@ export function NewPropertyModal({ onClose }: { onClose: () => void }) {
         size_m2: f.size_m2 ? Number(f.size_m2.replace(",", ".")) : null,
         price: f.price ? Number(f.price.replace(/\s/g, "")) : null,
         owner_id: f.owner_id === "" ? null : Number(f.owner_id),
+        web_published: f.web_published ? 1 : 0,
       });
       upsertProperty(p);
       toast("Kohde luotu");
@@ -60,6 +61,10 @@ export function NewPropertyModal({ onClose }: { onClose: () => void }) {
           </label>
           <label>Drive-kansio<input type="url" placeholder="https://drive.google.com/…" value={f.drive_url} onChange={set("drive_url")} /></label>
         </div>
+        <label className="check-row">
+          <input type="checkbox" checked={f.web_published} onChange={(e) => setF({ ...f, web_published: e.target.checked })} />
+          Julkaise asuntokauppa.comissa (näkyy, kun tila on Markkinoinnissa, Varattu tai Myyty)
+        </label>
         <div className="modal-foot">
           <span />
           <button className="btn btn-primary" disabled={!f.title.trim() || saving}>Luo kohde</button>

@@ -288,7 +288,7 @@ reports.get("/overview", async (c) => {
 
   // Myydyt kohteet (tila vaihtui myydyksi)
   const { results: soldRows } = await db.prepare(
-    `SELECT a.entity_id AS property_id, MAX(a.created_at) AS at, p.price FROM activity_log a JOIN properties p ON p.id = a.entity_id
+    `SELECT a.entity_id AS property_id, MAX(a.created_at) AS at, COALESCE(p.sale_price, p.price) AS price FROM activity_log a JOIN properties p ON p.id = a.entity_id
      WHERE a.entity_type = 'property' AND a.action = 'updated' AND json_extract(a.changes, '$.status[1]') = 'myyty' AND a.created_at >= ?
      GROUP BY a.entity_id`,
   ).bind(fetchStartUtc).all<{ property_id: number; at: string; price: number | null }>();

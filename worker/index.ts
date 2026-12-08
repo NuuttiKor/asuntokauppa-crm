@@ -7,6 +7,8 @@ import integrationRoutes from "./integrations/routes";
 import { marketing, marketingIngest } from "./marketing";
 import contracts from "./contracts";
 import { reports } from "./reports";
+import { propertySyncIngest, notifySite, affectsSite, isNative, parseCrmFields } from "./propertySync";
+import { SYNC_COLUMNS, crmSiteRef } from "../shared/propertySync";
 import {
   ISSUE_STATUSES,
   PROPERTY_STATUSES,
@@ -20,6 +22,7 @@ type Env = {
   ACCESS_AUD?: string;
   DEV_USER_EMAIL?: string;
   INGEST_TOKEN?: string;
+  WP_SITE_URL?: string;
 };
 type Vars = { user: User };
 type C = Context<{ Bindings: Env; Variables: Vars }>;
@@ -79,6 +82,8 @@ app.post("/ingest/view", requireIngestToken, async (c) => {
 
 // Markkinoinnin automaattinen data (mainosalustat, ActiveCampaign), ks. worker/marketing.ts
 app.route("/ingest/marketing", marketingIngest);
+// Kohteiden synkka WordPressin kanssa, ks. worker/propertySync.ts
+app.route("/ingest/properties", propertySyncIngest);
 
 // ---------------------------------------------------------------------------
 // Kirjautunut käyttäjä
@@ -207,6 +212,8 @@ app.patch("/users/:id", async (c) => {
 const PROPERTY_FIELDS = [
   "title", "address", "postal_code", "city", "property_type", "rooms", "size_m2", "price",
   "status", "owner_id", "drive_url", "site_url", "site_ref", "description",
+  "district", "room_count", "sale_price", "company_loan", "maintenance_fee", "financing_fee", "rent",
+  "floor", "housing_company", "plot", "image_url", "web_published",
 ] as const;
 
 const PROPERTY_SELECT = `
@@ -219,7 +226,10 @@ const PROPERTY_SELECT = `
 function validateProperty(patch: Record<string, unknown>) {
   if ("title" in patch && !String(patch.title ?? "").trim()) throw new HttpError(400, "Kohteen nimi puuttuu");
   if ("status" in patch && !PROPERTY_STATUSES.includes(patch.status as never)) throw new HttpError(400, "Tuntematon tila");
-  for (const f of ["size_m2", "price", "owner_id"]) {
+  if ("web_published" in patch) patch.web_published = patch.web_published ? 1 : 0;
+  if ("site_ref" in patch && patch.site_ref !== null && !/^[a-z0-9][a-z0-9_-]{2,119}$/i.test(String(patch.site_ref)))
+    throw new HttpError(400, "Sivustotunnisteessa saa olla vain kirjaimia, numeroita, - ja _");
+  for (const f of ["size_m2", "price", "owner_id", "sale_price", "company_loan", "maintenance_fee", "financing_fee", "rent"]) {
     if (f in patch && patch[f] !== null) {
       const n = Number(patch[f]);
       if (!Number.isFinite(n)) throw new HttpError(400, `Virheellinen arvo: ${f}`);
@@ -246,6 +256,10 @@ app.post("/properties", async (c) => {
     .bind(...cols.map((k) => data[k]), c.get("user").id, "crm")
     .first<{ id: number }>();
   await logActivity(c, "property", row!.id, "created");
+  if (data.web_published && !data.site_ref) {
+    await c.env.DB.prepare("UPDATE properties SET site_ref = ? WHERE id = ?").bind(crmSiteRef(row!.id), row!.id).run();
+  }
+  if (data.web_published) notifySite(c, "kohde luotu");
   return c.json(await c.env.DB.prepare(`${PROPERTY_SELECT} WHERE p.id = ?`).bind(row!.id).first(), 201);
 });
 
@@ -257,14 +271,31 @@ app.get("/properties/:id", async (c) => {
 
 app.patch("/properties/:id", async (c) => {
   const id = Number(c.req.param("id"));
-  const patch = pick(await c.req.json<Record<string, unknown>>(), PROPERTY_FIELDS);
+  const body = await c.req.json<Record<string, unknown>>();
+  const patch = pick(body, PROPERTY_FIELDS);
   validateProperty(patch);
   const before = await c.env.DB.prepare("SELECT * FROM properties WHERE id = ?").bind(id).first<Record<string, unknown>>();
   if (!before) throw new HttpError(404, "Kohdetta ei löytynyt");
   const changes = diff(before, patch);
-  if (Object.keys(changes).length) {
+  // Sivustolta tuodun kohteen kenttä, jota muokataan CRM:ssä, siirtyy CRM:n hallintaan:
+  // seuraava synkka ei enää kirjoita sen yli, ja sivusto näyttää CRM:n arvon.
+  const locked = parseCrmFields(before.crm_fields);
+  let lockedNext = locked;
+  if (body.reset_crm_fields === true) lockedNext = [];
+  else if (!isNative({ site_ref: patch.site_ref ?? before.site_ref })) {
+    lockedNext = [...new Set([...locked, ...Object.keys(changes).filter((k) => SYNC_COLUMNS.includes(k))])];
+  }
+  if (JSON.stringify(lockedNext) !== JSON.stringify(locked)) {
+    patch.crm_fields = JSON.stringify(lockedNext);
+    if (body.reset_crm_fields === true) changes.crm_fields = [locked, []];
+  }
+  // CRM:ssä luotu kohde saa sivustotunnisteen, kun se julkaistaan.
+  if (patch.web_published === 1 && !before.site_ref && !patch.site_ref) patch.site_ref = crmSiteRef(id);
+  if (Object.keys(changes).length || patch.crm_fields !== undefined) {
     await updateRow(c, "properties", id, patch);
-    await logActivity(c, "property", id, "updated", changes);
+    if (Object.keys(changes).length) await logActivity(c, "property", id, "updated", changes);
+    const published = before.web_published || patch.web_published;
+    if (published && affectsSite(Object.keys(changes))) notifySite(c, "kohdetta muokattu");
   }
   return c.json(await c.env.DB.prepare(`${PROPERTY_SELECT} WHERE p.id = ?`).bind(id).first());
 });

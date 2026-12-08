@@ -10,20 +10,77 @@ import { PropertyMarketing } from "../components/PropertyMarketing";
 import { PropertyContracts } from "./contracts";
 import { PropertyInterest } from "./leads/PropertyInterest";
 import { PROPERTY_STATUSES, PROPERTY_STATUS_LABELS, type Issue, type Property } from "../../shared/constants";
+import { SYNC_FIELDS, statusToSite } from "../../shared/propertySync";
 
 type Field = { key: keyof Property; label: string; type?: "number" | "url"; mode?: "numeric" | "decimal" };
 const FIELDS: Field[] = [
   { key: "address", label: "Osoite" },
   { key: "postal_code", label: "Postinumero", mode: "numeric" },
   { key: "city", label: "Kaupunki" },
+  { key: "district", label: "Kaupunginosa" },
   { key: "property_type", label: "Tyyppi" },
-  { key: "rooms", label: "Huoneisto" },
+  { key: "room_count", label: "Huoneita", mode: "numeric" },
+  { key: "rooms", label: "Huonejako" },
   { key: "size_m2", label: "Pinta-ala m²", type: "number", mode: "decimal" },
+  { key: "floor", label: "Kerros" },
   { key: "price", label: "Velaton hinta €", type: "number", mode: "numeric" },
+  { key: "sale_price", label: "Myyntihinta €", type: "number", mode: "numeric" },
+  { key: "company_loan", label: "Yhtiölaina €", type: "number", mode: "numeric" },
+  { key: "maintenance_fee", label: "Hoitovastike €/kk", type: "number", mode: "decimal" },
+  { key: "financing_fee", label: "Rahoitusvastike €/kk", type: "number", mode: "decimal" },
+  { key: "rent", label: "Vuokra €/kk", type: "number", mode: "decimal" },
+  { key: "housing_company", label: "Taloyhtiö" },
+  { key: "plot", label: "Tontti" },
+  { key: "image_url", label: "Kansikuva", type: "url" },
   { key: "drive_url", label: "Drive-kansio", type: "url" },
   { key: "site_url", label: "Kohdesivu", type: "url" },
   { key: "site_ref", label: "Sivustotunniste" },
 ];
+
+const SOURCE_LABELS: Record<string, string> = { sheets: "Google Sheets", linear: "Linear", crm: "CRM" };
+
+function parseLocked(p: Property): string[] {
+  try { return JSON.parse(p.crm_fields || "[]"); } catch { return []; }
+}
+
+function WebsiteBox({ p, save }: { p: Property; save: (patch: Partial<Property> & { reset_crm_fields?: boolean }) => void }) {
+  const native = !p.site_ref || p.site_ref.startsWith("sheets_crm-");
+  const locked = parseLocked(p);
+  const lockedLabels = locked.map((c) => c === "status" ? "Tila" : SYNC_FIELDS.find((f) => f.column === c)?.label ?? c);
+  const shown = !!p.web_published && !!statusToSite(p.status);
+  const missing = native && (!p.address || !p.city);
+  return (
+    <section className="web-box">
+      <div className="section-head">
+        <h3 className="section-title">Verkkosivut</h3>
+        <span className={`pill ${shown && !missing ? "pill-ok" : "pill-off"}`}>{shown && !missing ? "Näkyy sivuilla" : "Ei näy sivuilla"}</span>
+      </div>
+      <label className="check">
+        <input type="checkbox" checked={!!p.web_published} onChange={(e) => save({ web_published: e.target.checked ? 1 : 0 })} />
+        Näytä kohde asuntokauppa.comissa
+      </label>
+      <p className="muted small">
+        {native
+          ? "Kohde on luotu CRM:ssä. Sivusto hakee sen tiedot täältä."
+          : `Kohde tulee sivustolta (${SOURCE_LABELS[p.source ?? ""] ?? "sivusto"}). Täällä muokatut kentät näkyvät sivuilla CRM:n arvoina.`}
+        {p.web_published && !statusToSite(p.status) ? " Kohde näkyy, kun tila on Markkinoinnissa, Varattu tai Myyty." : ""}
+        {missing && p.web_published ? " Lisää osoite ja kaupunki, jotta kohde voidaan julkaista." : ""}
+      </p>
+      {!native && lockedLabels.length > 0 && (
+        <p className="small">
+          CRM:n hallinnassa: {lockedLabels.join(", ")}.{" "}
+          <button className="link-btn" onClick={() => confirm("Palautetaanko kentät seuraamaan " + (SOURCE_LABELS[p.source ?? ""] ?? "lähdettä") + "a? Seuraava synkka korvaa CRM:n arvot.") && save({ reset_crm_fields: true })}>
+            Palauta lähteen arvot
+          </button>
+        </p>
+      )}
+      <p className="muted small">
+        {p.site_url && <><a href={p.site_url} target="_blank" rel="noreferrer">Avaa kohdesivu</a> · </>}
+        {p.site_synced_at ? `Sivusto synkattu ${fmtDate(p.site_synced_at)}` : native ? "Muutokset päivittyvät sivuille noin minuutissa." : ""}
+      </p>
+    </section>
+  );
+}
 
 function EditableField({ field, value, onSave }: { field: Field; value: unknown; onSave: (v: unknown) => void }) {
   const [v, setV] = useState(value == null ? "" : String(value));
@@ -88,7 +145,7 @@ export function PropertyDetail({ id, onNewIssue }: { id: number; onNewIssue: (d:
   useEffect(() => { setTitle(p?.title ?? ""); setDesc(p?.description ?? ""); }, [p?.id, p?.title, p?.description]);
   if (!p) return <EmptyState title="Kohdetta ei löytynyt" />;
 
-  const save = async (patch: Partial<Property>) => {
+  const save = async (patch: Partial<Property> & { reset_crm_fields?: boolean }) => {
     try {
       upsertProperty(await api.patch<Property>(`/properties/${p.id}`, patch));
     } catch (e) {
@@ -96,6 +153,7 @@ export function PropertyDetail({ id, onNewIssue }: { id: number; onNewIssue: (d:
     }
   };
   const related = issues.filter((i) => i.property_id === p.id);
+  const locked = p.site_ref && !p.site_ref.startsWith("sheets_crm-") ? parseLocked(p) : [];
 
   return (
     <div className="detail">
@@ -118,6 +176,8 @@ export function PropertyDetail({ id, onNewIssue }: { id: number; onNewIssue: (d:
             onBlur={() => desc !== (p.description ?? "") && save({ description: desc })} />
         </div>
         <main className="detail-main">
+          {p.image_url && <img className="detail-cover" src={p.image_url} alt="" loading="lazy" />}
+          <WebsiteBox p={p} save={save} />
           <ViewsChart propertyId={p.id} total={p.views_total ?? 0} week={p.views_7d ?? 0} />
           <PropertyInterest propertyId={p.id} />
           <section>
@@ -151,7 +211,10 @@ export function PropertyDetail({ id, onNewIssue }: { id: number; onNewIssue: (d:
               </select>
             </label>
           </div>
-          {FIELDS.map((f) => <EditableField key={f.key} field={f} value={p[f.key]} onSave={(v) => save({ [f.key]: v } as Partial<Property>)} />)}
+          {FIELDS.map((f) => (
+            <EditableField key={f.key} field={locked.includes(f.key) ? { ...f, label: `${f.label} •` } : f} value={p[f.key]}
+              onSave={(v) => save({ [f.key]: v } as Partial<Property>)} />
+          ))}
           <div className="prop prop-meta muted">Luotu {fmtDate(p.created_at)} · päivitetty {fmtDate(p.updated_at)}</div>
         </aside>
       </div>

@@ -55,7 +55,7 @@ routes.get("/integrations/status", async (c) => {
     db.prepare("SELECT MAX(created_at) AS t FROM visitor_events").first<{ t: string | null }>(),
     db.prepare("SELECT COUNT(*) AS n FROM leads WHERE created_by IS NULL AND created_at >= ?").bind(since7d).first<{ n: number }>(),
     db.prepare("SELECT COUNT(*) AS n FROM calls WHERE created_at >= ?").bind(since7d).first<{ n: number }>(),
-    db.prepare("SELECT key, value, updated_at FROM integration_state WHERE key IN ('ac.last_sync','ac.last_error')")
+    db.prepare("SELECT key, value, updated_at FROM integration_state WHERE key IN ('ac.last_sync','ac.last_error','wp.properties_sync','wp.notify','wp.site_url')")
       .all<{ key: string; value: string | null; updated_at: string }>(),
     db.prepare("SELECT source, COUNT(*) AS n FROM properties GROUP BY source").all<{ source: string | null; n: number }>(),
     db.prepare("SELECT source, COUNT(*) AS n FROM issues GROUP BY source").all<{ source: string | null; n: number }>(),
@@ -76,6 +76,8 @@ routes.get("/integrations/status", async (c) => {
       last_event_at: lastEvent?.t ?? null,
       leads_7d: siteLeads?.n ?? 0,
       calls_7d: calls7d?.n ?? 0,
+      properties_sync: st["wp.properties_sync"] ? { at: st["wp.properties_sync"].updated_at, result: st["wp.properties_sync"].value } : null,
+      notify: st["wp.notify"] ? { at: st["wp.notify"].updated_at, result: st["wp.notify"].value } : null,
     },
     activecampaign: {
       configured: !!ac,
