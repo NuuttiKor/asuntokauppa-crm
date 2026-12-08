@@ -8,6 +8,7 @@ import { marketing, marketingIngest } from "./marketing";
 import contracts from "./contracts";
 import { reports } from "./reports";
 import sales from "./sales";
+import { alerts, alertsIngest } from "./alerts";
 import { mdata, mdataIngest } from "./mdata/routes";
 import { maybeBackgroundSync, runScheduled } from "./mdata/cron";
 import { propertySyncIngest, notifySite, affectsSite, isNative, parseCrmFields } from "./propertySync";
@@ -89,6 +90,8 @@ app.route("/ingest/marketing", marketingIngest);
 app.route("/ingest/properties", propertySyncIngest);
 // Markkinointidata skripteiltä (Google Ads, Google Analytics / Search Console), ks. worker/mdata/routes.ts
 app.route("/ingest/mdata", mdataIngest);
+// Hakuvahti ja suosikit sivustolta, ks. worker/alerts.ts
+app.route("/ingest/alerts", alertsIngest);
 
 // ---------------------------------------------------------------------------
 // Kirjautunut käyttäjä
@@ -513,6 +516,8 @@ app.route("/marketing", marketing);
 app.route("/contracts", contracts);
 // Näytöt, tarjoukset, kaupat, hakutoiveet ja Drive-tiedostot, ks. worker/sales.ts
 app.route("/sales", sales);
+// Hakuvahdit ja suosikit, ks. worker/alerts.ts
+app.route("/alerts", alerts);
 
 app.route("/reports", reports);
 app.route("/mdata", mdata);

@@ -11,6 +11,7 @@ import { CONTACT_KINDS, CONTACT_KIND_LABELS, type ContactKind } from "../../../s
 import { ContactActions, LIcon, LeadMiniRow, NewLeadModal, ScoreCard, VisitorTimeline, fmtPhone, sourceLabel } from "./common";
 import { ContactAvatar } from "./ContactsView";
 import { BuyerProfileBox, MatchingProperties, PersonSales } from "../sales";
+import { ContactAlertsBox } from "../alerts";
 import { OriginCard } from "../mdata/OriginCard";
 
 function InputProp({ label, value, type, onSave }: { label: string; value: string | null; type: string; onSave: (v: string | null) => Promise<boolean> }) {
@@ -92,6 +93,7 @@ export function ContactDetail({ id }: { id: number }) {
           </section>
           <BuyerProfileBox contactId={c.id} />
           <MatchingProperties contactId={c.id} />
+          <ContactAlertsBox contactId={c.id} />
           <PersonSales contactId={c.id} />
           <ScoreCard score={c.score} title="Kiinnostus sivustolla" />
           <OriginCard contactId={c.id} />

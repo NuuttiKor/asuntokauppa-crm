@@ -7,6 +7,7 @@ import { Icon } from "../components/icons";
 import { Avatar, EmptyState, fmtDate } from "../components/ui";
 import { IssueList } from "./Issues";
 import { PropertyMarketing } from "../components/PropertyMarketing";
+import { PropertyAlertsBox } from "./alerts";
 import { PropertyAdsCard } from "./mdata/PropertyAdsCard";
 import { PropertyContracts } from "./contracts";
 import { PropertyInterest } from "./leads/PropertyInterest";
@@ -183,6 +184,7 @@ export function PropertyDetail({ id, onNewIssue }: { id: number; onNewIssue: (d:
           <ViewsChart propertyId={p.id} total={p.views_total ?? 0} week={p.views_7d ?? 0} />
           <PropertyInterest propertyId={p.id} />
           <PropertySales propertyId={p.id} />
+          <PropertyAlertsBox propertyId={p.id} />
           <section>
             <div className="section-head">
               <h3 className="section-title">Tehtävät</h3>
