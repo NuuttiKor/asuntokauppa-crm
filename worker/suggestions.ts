@@ -10,6 +10,7 @@
 import { Hono } from "hono";
 import type { Context } from "hono";
 import type { User } from "../shared/constants";
+import { ensureCallLists } from "./callLists";
 import { onLeadCreated, onLeadStageChanged, type HookEnv } from "./integrations/hooks";
 import { MATCH_THRESHOLD, cleanTags, matchProperty, type BuyerProfile, type MatchProperty } from "../shared/sales";
 import {
@@ -280,6 +281,14 @@ routes.get("/suggestions/contact/:id", async (c) => {
 // Muistutukset: tarjottavat kohteet ja yhteydenotot
 // ---------------------------------------------------------------------------
 
+/**
+ * Henkilö on avoimella soittolistalla samasta kohteesta (worker/callLists.ts). Silloin häntä ei näytetä
+ * muistutuksissa, jottei sama ihminen ole kahdessa listassa samasta syystä. Soiton kirjaus kuittaa molemmat.
+ */
+const ON_CALL_LIST = (property: string, contact: string) =>
+  `SELECT 1 FROM call_list_items ci JOIN call_lists cl ON cl.id = ci.list_id
+   WHERE cl.status = 'auki' AND cl.property_id = ${property} AND ci.contact_id = ${contact} AND ci.status IN ('soitettava','soita_myohemmin')`;
+
 type FollowRow = Omit<Followup, "last_touch" | "days" | "reason"> & { created_at: string; a_t: string | null; c_t: string | null; k_t: string | null; s_t: string | null; o_t: string | null };
 
 async function followups(db: D1Database, scope: "me" | "all", me: number, days: number): Promise<Followup[]> {
@@ -295,6 +304,7 @@ async function followups(db: D1Database, scope: "me" | "all", me: number, days: 
      LEFT JOIN contacts ct ON ct.id = l.contact_id
      LEFT JOIN properties p ON p.id = l.property_id
      WHERE l.stage IN ('uusi','yhteydessa','naytto','tarjous')
+       AND NOT EXISTS (${ON_CALL_LIST("l.property_id", "l.contact_id")})
        ${scope === "me" ? "AND (COALESCE(l.owner_id, p.owner_id) = ? OR COALESCE(l.owner_id, p.owner_id) IS NULL)" : ""}`,
   ).bind(...(scope === "me" ? [me] : [])).all<FollowRow>();
   const t = today();
@@ -321,11 +331,12 @@ routes.get("/suggestions/reminders", async (c) => {
   const db = c.env.DB;
   const me = c.get("user");
   const scope = c.req.query("scope") === "all" ? "all" : "me";
-  await ensureFresh(db);
+  await Promise.all([ensureFresh(db), ensureCallLists(db)]);
   const days = await followupDays(db);
 
   const { results } = await db.prepare(
     `${SUGGESTION_SELECT} WHERE s.status = 'uusi' AND p.status IN ${ACTIVE_STATUSES}
+       AND NOT EXISTS (${ON_CALL_LIST("s.property_id", "s.contact_id")})
        ${scope === "me" ? "AND (p.owner_id = ? OR p.owner_id IS NULL)" : ""}`,
   ).bind(...(scope === "me" ? [me.id] : [])).all<SuggestionRow>();
   const ids = [...new Set(results.map((r) => r.property_id))];

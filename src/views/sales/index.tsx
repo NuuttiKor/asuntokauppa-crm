@@ -12,15 +12,18 @@ import { DealModal, DealRow, OfferModal, OfferRow, ShowingModal, todayIso } from
 import { ShowingCard } from "./PropertySales";
 import { BuyersTab } from "./Buyers";
 import { RemindersTab } from "./Suggestions";
+import { CallListsTab } from "./CallLists";
 
 export { PropertySales } from "./PropertySales";
 export { PropertyDrive } from "./PropertyDrive";
 export { SalesReminders } from "./Suggestions";
+export { CallListsHome, PropertyCallList } from "./CallLists";
 export { BuyerProfileBox, MatchingProperties, PersonSales } from "./PersonSales";
 
 const TABS = [
   { key: "", label: "Tulos ja ennuste" },
   { key: "muistutukset", label: "Muistutukset" },
+  { key: "soittolista", label: "Soittolista" },
   { key: "naytot", label: "Näytöt" },
   { key: "tarjoukset", label: "Tarjoukset" },
   { key: "kaupat", label: "Kaupat" },
@@ -54,6 +57,7 @@ export function SalesView({ tab }: { tab: string }) {
       <div className="sl-page">
         {current.key === "" && <ResultTab />}
         {current.key === "muistutukset" && <RemindersTab />}
+        {current.key === "soittolista" && <CallListsTab />}
         {current.key === "naytot" && <ShowingsTab />}
         {current.key === "tarjoukset" && <OffersTab />}
         {current.key === "kaupat" && <DealsTab />}

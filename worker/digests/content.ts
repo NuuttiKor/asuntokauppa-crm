@@ -6,6 +6,7 @@ import { LEAD_STAGE_LABELS, type LeadStage } from "../../shared/leads";
 import { CHANNEL_LABELS, type Channel, type ChannelRow } from "../../shared/marketing";
 import { autoChannels, mergeChannels } from "../marketingAuto";
 import type { User } from "../../shared/constants";
+import { ensureCallLists } from "../callLists";
 
 export const CRM_URL_DEFAULT = "https://asuntokauppa-crm.ap-kodit.workers.dev";
 
@@ -160,6 +161,17 @@ export async function buildMorning(db: D1Database, user: User, crmUrl: string, n
   const first = user.name.split(/\s+/)[0];
   const OPEN = "('uusi','yhteydessa','naytto','tarjous')";
 
+  // Soittolistat: hinnanlaskut ja uudet kohteet huomataan ennen koostetta
+  await ensureCallLists(db).catch((e) => console.error("Soittolistojen tarkistus epäonnistui", e));
+  const { results: callLists } = await db.prepare(
+    `SELECT cl.id, cl.reason, p.id AS property_id, p.title,
+            (SELECT COUNT(*) FROM call_list_items ci WHERE ci.list_id = cl.id
+               AND (ci.status = 'soitettava' OR (ci.status = 'soita_myohemmin' AND (ci.retry_date IS NULL OR ci.retry_date <= ?2)))) AS due
+     FROM call_lists cl JOIN properties p ON p.id = cl.property_id
+     WHERE cl.status = 'auki' AND (p.owner_id = ?1 OR p.owner_id IS NULL) ORDER BY cl.created_at DESC`,
+  ).bind(user.id, today).all<{ id: number; reason: string; property_id: number; title: string; due: number }>();
+  const callDue = callLists.filter((l) => l.due > 0);
+
   const [showings, issues, followups, openLeads, unassigned, calls] = await Promise.all([
     db.prepare(
       `SELECT s.id, s.property_id, p.title, p.address, p.city, s.start_time, s.end_time, s.kind, u.name AS host_name,
@@ -180,6 +192,8 @@ export async function buildMorning(db: D1Database, user: User, crmUrl: string, n
       `SELECT l.*, ct.name AS contact_name, ct.phone AS contact_phone, p.title AS property_title
        FROM leads l LEFT JOIN contacts ct ON ct.id = l.contact_id LEFT JOIN properties p ON p.id = l.property_id
        WHERE l.owner_id = ? AND l.stage IN ${OPEN}
+         AND NOT EXISTS (SELECT 1 FROM call_list_items ci JOIN call_lists cl ON cl.id = ci.list_id
+           WHERE cl.status = 'auki' AND cl.property_id = l.property_id AND ci.contact_id = l.contact_id AND ci.status IN ('soitettava','soita_myohemmin'))
          AND ((l.next_action_date IS NOT NULL AND l.next_action_date <= ?)
               OR (l.stage = 'uusi' AND l.created_at < ? AND l.updated_at < ?))
        ORDER BY COALESCE(l.next_action_date, substr(l.created_at, 1, 10))
@@ -215,6 +229,19 @@ export async function buildMorning(db: D1Database, user: User, crmUrl: string, n
       href: `${crmUrl}/kohteet/${s.property_id}`,
     })))));
     textBits.push(`${showings.results.length} näyttö${showings.results.length === 1 ? "" : "ä"}`);
+  }
+
+  if (callDue.length) {
+    const REASON: Record<string, string> = { hinnanlasku: "Hinta laski", tuleva: "Tulossa myyntiin", uusi_myynnissa: "Uusi kohde myynnissä", kasin: "Soittolista" };
+    const n = callDue.reduce((s, l) => s + l.due, 0);
+    parts.push(section("Soittolista", rows(callDue.slice(0, 6).map((l) => ({
+      badge: REASON[l.reason] ?? "Soittolista",
+      badgeColor: l.reason === "hinnanlasku" ? "#fde2d6" : MINT,
+      main: esc(l.title),
+      sub: `${l.due} soitettavaa, tärkeimmät ensin`,
+      href: `${crmUrl}/myynti/soittolista`,
+    })))));
+    textBits.push(`${n} soitettavaa`);
   }
 
   if (warm.length) {

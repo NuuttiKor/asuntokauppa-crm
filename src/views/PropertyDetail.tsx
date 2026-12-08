@@ -11,7 +11,7 @@ import { PropertyAlertsBox } from "./alerts";
 import { PropertyAdsCard } from "./mdata/PropertyAdsCard";
 import { PropertyContracts } from "./contracts";
 import { PropertyInterest } from "./leads/PropertyInterest";
-import { PropertyDrive, PropertySales } from "./sales";
+import { PropertyCallList, PropertyDrive, PropertySales } from "./sales";
 import { PropertySellerReport } from "./digests/PropertySellerReport";
 import { PropertyProfitBox } from "./profit/PropertyProfit";
 import { PROPERTY_STATUSES, PROPERTY_STATUS_LABELS, type Issue, type Property } from "../../shared/constants";
@@ -186,6 +186,7 @@ export function PropertyDetail({ id, onNewIssue }: { id: number; onNewIssue: (d:
           <ViewsChart propertyId={p.id} total={p.views_total ?? 0} week={p.views_7d ?? 0} />
           <PropertyProfitBox propertyId={p.id} />
           <PropertyInterest propertyId={p.id} />
+          <PropertyCallList propertyId={p.id} />
           <PropertySales propertyId={p.id} />
           <PropertyAlertsBox propertyId={p.id} />
           <section>

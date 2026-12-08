@@ -5,7 +5,7 @@ import { ActivityFeed } from "./Activity";
 import { RoleSummary } from "../components/RoleSummary";
 import { HotLeads } from "./leads/HotLeads";
 import { ReportsTeaser } from "./reports";
-import { SalesReminders } from "./sales";
+import { CallListsHome, SalesReminders } from "./sales";
 import { SlowSellers } from "./profit";
 import { PROPERTY_STATUSES, PROPERTY_STATUS_LABELS } from "../../shared/constants";
 
@@ -28,6 +28,7 @@ export function HomeView() {
             </Link>
           ))}
         </section>
+        <CallListsHome />
         <SalesReminders />
         <SlowSellers />
         <ReportsTeaser />
