@@ -12,6 +12,7 @@ import { ContactActions, LIcon, LeadMiniRow, NewLeadModal, ScoreCard, VisitorTim
 import { ContactAvatar } from "./ContactsView";
 import { BuyerProfileBox, MatchingProperties, PersonSales } from "../sales";
 import { OriginCard } from "../mdata/OriginCard";
+import { PersonalLinkCard } from "./PersonalLink";
 
 function InputProp({ label, value, type, onSave }: { label: string; value: string | null; type: string; onSave: (v: string | null) => Promise<boolean> }) {
   const [v, setV] = useState(value ?? "");
@@ -94,6 +95,7 @@ export function ContactDetail({ id }: { id: number }) {
           <MatchingProperties contactId={c.id} />
           <PersonSales contactId={c.id} />
           <ScoreCard score={c.score} title="Kiinnostus sivustolla" />
+          <PersonalLinkCard contact={c} />
           <OriginCard contactId={c.id} />
           <VisitorTimeline events={events} />
           <Timeline entityType="contact" entityId={c.id} refreshKey={c.updated_at} />

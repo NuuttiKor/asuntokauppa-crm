@@ -121,7 +121,7 @@ export interface VisitorEvent {
 export interface IngestEvent {
   visitor_id: string;            // 8–64 merkkiä [A-Za-z0-9_-]
   session_id?: string;
-  type: "pageview" | "property_view" | "phone_click" | "email_click" | "form_submit";
+  type: "pageview" | "property_view" | "phone_click" | "email_click" | "form_submit" | "identify";
   url?: string;
   site_ref?: string;             // kohteen tunniste sivustolla (properties.site_ref)
   site_url?: string;             // tai kohdesivun osoite (properties.site_url)
@@ -130,6 +130,8 @@ export interface IngestEvent {
   utm?: Record<string, string>;  // utm_source, utm_medium, utm_campaign, utm_content, gclid, fbclid
   ts?: string;                   // ISO-aika; oletus vastaanottohetki
   ac_id?: string;                // ActiveCampaignin henkilötunniste uutiskirjeen linkistä (?akc=%SUBSCRIBERID%)
+  link_token?: string;           // henkilökohtaisen linkin tunniste (?akh=…), contacts.link_token
+  email?: string;                // identify: sivuston lomakkeeseen kirjoitettu sähköposti (vain tunnistukseen)
 }
 
 export interface IngestLead {

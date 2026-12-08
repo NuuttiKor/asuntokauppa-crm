@@ -12,10 +12,10 @@ import {
   type ContactHeat, type IngestEvent, type IngestLead, type LeadScore,
 } from "../shared/leads";
 import { computeLeadScore, type ScoreEvent } from "./scoring";
-import { cleanAcId, identifyVisitors } from "./identify";
+import { cleanAcId, cleanEmail, cleanLinkToken, identifyVisitors, newLinkToken, type IdentifyHint } from "./identify";
 import { onContactSaved, onLeadCreated, onLeadStageChanged, type HookEnv } from "./integrations/hooks";
 
-type Env = { DB: D1Database; INGEST_TOKEN?: string };
+type Env = { DB: D1Database; INGEST_TOKEN?: string; WP_SITE_URL?: string };
 type Vars = { user: User };
 type C = Context<{ Bindings: Env; Variables: Vars }>;
 
@@ -42,7 +42,7 @@ const nowIso = () => new Date().toISOString();
 const daysAgoIso = (d: number) => new Date(Date.now() - d * DAY).toISOString();
 const MAX_INGEST_BYTES = 64 * 1024;
 const VISITOR_RE = /^[A-Za-z0-9_-]{8,64}$/;
-const EVENT_TYPES = new Set(["pageview", "property_view", "phone_click", "email_click", "form_submit"]);
+const EVENT_TYPES = new Set(["pageview", "property_view", "phone_click", "email_click", "form_submit", "identify"]);
 const CLOSED_STAGES = ["kauppa", "menetetty"];
 
 /** Rajaa merkkijonon pituuden; tyhjä → null. */
@@ -321,11 +321,24 @@ leadRoutes.post("/ingest/events", requireIngestToken, async (c) => {
   const stmts: D1PreparedStatement[] = [];
   const eventStmts: D1PreparedStatement[] = [];
   const views = new Map<string, number>(); // "propertyId|day" → katselut
-  const acIds = new Map<string, string>(); // kävijä → AC-tunniste (uutiskirjeen linkistä)
+  // Tunnistusvihjeet kävijöittäin; vahvin voittaa: henkilökohtainen linkki > uutiskirje > lomakkeen sähköposti.
+  const hints = new Map<string, IdentifyHint>();
+  const RANK = { token: 3, ac: 2, email: 1 } as const;
+  const hint = (vid: string, h: IdentifyHint | null) => {
+    if (!h) return;
+    const cur = hints.get(vid);
+    if (!cur || RANK[h.kind] > RANK[cur.kind]) hints.set(vid, h);
+  };
 
   for (const { e, ts, sid } of valid) {
+    const token = cleanLinkToken(e.link_token);
+    hint(e.visitor_id, token ? { kind: "token", value: token } : null);
     const acId = cleanAcId(e.ac_id);
-    if (acId) acIds.set(e.visitor_id, acId);
+    hint(e.visitor_id, acId ? { kind: "ac", value: acId } : null);
+    if (e.type === "identify") {
+      const email = cleanEmail(e.email);
+      hint(e.visitor_id, email ? { kind: "email", value: email } : null);
+    }
     const ex = existing.get(e.visitor_id);
     let a = agg.get(e.visitor_id);
     if (!a) {
@@ -338,6 +351,7 @@ leadRoutes.post("/ingest/events", requireIngestToken, async (c) => {
     const utm = cleanUtm(e.utm);
     if (a.isNew && !a.utm && utm) a.utm = JSON.stringify(utm);
     if (e.type === "pageview" || e.type === "property_view") a.pageviews++;
+    if (e.type === "identify") continue; // ei tallenneta tapahtumaksi eikä pisteytetä (sähköposti ei jää lokiin)
 
     const p = e.site_ref || e.site_url ? await prop(e) : null;
     const url = clip(e.url, 1000);
@@ -385,7 +399,7 @@ leadRoutes.post("/ingest/events", requireIngestToken, async (c) => {
   }
   await db.batch([...stmts, ...eventStmts]);
   // Uutiskirjeen linkistä tullut kävijä liitetään henkilöön (käynnit nostavat hänen lämpöpisteitään).
-  if (acIds.size) background(c, async () => { await identifyVisitors(hookEnv(c) as never, acIds); });
+  if (hints.size) background(c, async () => { await identifyVisitors(hookEnv(c) as never, hints); });
   return c.json({ ok: true, accepted: valid.length, ignored });
 });
 
@@ -582,6 +596,56 @@ leadRoutes.get("/contacts/:id", async (c) => {
     visitors: visitors.map((v) => ({ ...v, first_utm: parseJson(v.first_utm) })),
     score: computeLeadScore(events),
   });
+});
+
+// ---------------------------------------------------------------------------
+// Henkilökohtainen linkki: myyjä lähettää linkin, klikkaus tunnistaa vastaanottajan sivustolla.
+// ---------------------------------------------------------------------------
+
+const LINK_CHANNELS: Record<string, string> = { kopio: "kopioi", sahkoposti: "lähetti sähköpostilla", tekstiviesti: "lähetti tekstiviestillä", whatsapp: "lähetti WhatsAppilla" };
+
+async function personalLink(c: C, contactId: number, propertyId: number | null) {
+  const db = c.env.DB;
+  const ct = await db.prepare("SELECT id, link_token FROM contacts WHERE id = ?").bind(contactId).first<{ id: number; link_token: string | null }>();
+  if (!ct) throw new HttpError(404, "Henkilöä ei löytynyt");
+  let token = ct.link_token;
+  if (!token) {
+    token = newLinkToken();
+    await db.prepare("UPDATE contacts SET link_token = ? WHERE id = ? AND link_token IS NULL").bind(token, contactId).run();
+    token = (await db.prepare("SELECT link_token FROM contacts WHERE id = ?").bind(contactId).first<{ link_token: string }>())!.link_token;
+  }
+  const site = (typeof c.env.WP_SITE_URL === "string" && c.env.WP_SITE_URL) || "https://asuntokauppa.com";
+  const base = new URL(site);
+  let target = new URL("/", base);
+  let title: string | null = null;
+  if (propertyId) {
+    const p = await db.prepare("SELECT title, site_url FROM properties WHERE id = ?").bind(propertyId).first<{ title: string; site_url: string | null }>();
+    if (!p) throw new HttpError(404, "Kohdetta ei löytynyt");
+    if (!p.site_url) throw new HttpError(400, "Kohteella ei ole sivuston osoitetta");
+    const u = new URL(p.site_url, base);
+    if (u.hostname.replace(/^www\./, "") !== base.hostname.replace(/^www\./, "")) throw new HttpError(400, "Kohteen osoite ei ole sivustolla");
+    target = u;
+    title = p.title;
+  }
+  target.searchParams.set("akh", token);
+  return { url: target.toString(), title };
+}
+
+leadRoutes.get("/contacts/:id/link", async (c) => {
+  const pid = Number(c.req.query("property_id") ?? 0) || null;
+  return c.json(await personalLink(c, idParam(c), pid));
+});
+
+// Kirjaa lähetyksen lokiin tekijän nimellä: { property_id?, channel }
+leadRoutes.post("/contacts/:id/link/sent", async (c) => {
+  const id = idParam(c);
+  const b = await body(c);
+  const pid = Number(b.property_id ?? 0) || null;
+  const channel = typeof b.channel === "string" && b.channel in LINK_CHANNELS ? b.channel : "kopio";
+  const { title } = await personalLink(c, id, pid);
+  const kuvaus = `${LINK_CHANNELS[channel]} henkilökohtaisen linkin ${title ? `kohteeseen ${title}` : "sivustolle"}`;
+  await logActivity(c.env.DB, c.get("user").id, "contact", id, "marketing", { kuvaus: [null, kuvaus] });
+  return c.json({ ok: true });
 });
 
 leadRoutes.patch("/contacts/:id", async (c) => {

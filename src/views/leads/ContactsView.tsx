@@ -142,7 +142,7 @@ export function ContactsView() {
         : !list.length ? (
           <EmptyState title={q || kind || warmOnly ? "Ei osumia" : "Ei vielä henkilöitä"}>
             {warmOnly
-              ? "Kukaan ei ole käynyt sivustolla tai avannut uutiskirjettä viimeisen 30 päivän aikana. Käynnit liitetään henkilöön lomakkeesta ja uutiskirjeen linkistä."
+              ? "Kukaan ei ole käynyt sivustolla tai avannut uutiskirjettä viimeisen 30 päivän aikana. Käynnit liitetään henkilöön lomakkeista, uutiskirjeen linkeistä ja henkilökohtaisista linkeistä."
               : "Henkilöt syntyvät sivuston lomakkeista, puheluista ja uusista liideistä."}
           </EmptyState>
         ) : (

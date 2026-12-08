@@ -213,3 +213,14 @@ a.call-who:hover { color: var(--link); }
   .contact-actions .btn { height: 40px; flex: 1 1 auto; justify-content: center; }
   .vt-url { max-width: 200px; }
 }
+
+/* Henkilökohtainen linkki */
+.plink { display: flex; flex-direction: column; gap: 8px; }
+.plink-help { margin: 0; }
+.plink-select, .plink-url { width: 100%; height: 34px; padding: 0 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg-2); font-size: 13px; }
+.plink-url { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; color: var(--text-2, inherit); }
+.plink-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+@media (max-width: 860px) {
+  .plink-actions .btn { flex: 1 1 45%; justify-content: center; height: 38px; }
+  .plink-select, .plink-url { height: 40px; font-size: 14px; }
+}
