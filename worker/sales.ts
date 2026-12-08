@@ -10,7 +10,7 @@ import suggestionRoutes from "./suggestions";
 import { fileResponse, serviceAccount, syncProperty, type DriveEnv } from "./drive";
 import {
   DEAL_STATUSES, DEAL_STATUS_LABELS, DOC_REQUIREMENTS, INTERESTS, INTEREST_LABELS, MATCH_THRESHOLD, OFFER_STATUSES, OFFER_STATUS_LABELS,
-  SHOWING_KINDS, SHOWING_KIND_LABELS, SHOWING_STATUSES, buildChecklist, dealCommission, driveFolderId, isImage,
+  SHOWING_KINDS, SHOWING_KIND_LABELS, SHOWING_STATUSES, buildChecklist, dealCommission, driveFolderId, isPhoto,
   cleanTags, matchProperty, propertyKind, propertyRooms,
   type BuyerMatch, type DealBuyer, type BuyerProfile, type BuyerRow, type Deal, type DriveFile, type ForecastRow, type MatchProperty, type PropertyDriveData,
   type SalesSummary, type Showing,
@@ -1212,7 +1212,7 @@ async function driveData(c: C, propertyId: number, refresh: boolean): Promise<Pr
   return {
     configured: !!sa, service_email: sa?.client_email ?? null, folder_id: folderId,
     synced_at: sync?.synced_at ?? null, error: sync?.error ?? null,
-    images: files.filter(isImage), documents: files.filter((f) => !isImage(f)),
+    images: files.filter(isPhoto), documents: files.filter((f) => !isPhoto(f)),
     checklist, kind, missing: checklist.filter((d) => d.state === "puuttuu" || d.state === "vanha").length,
   };
 }
@@ -1273,7 +1273,7 @@ sales.get("/drive/overview", async (c) => {
       const list = buildChecklist(f, propertyKind(p.property_type, p.housing_company), manual.filter((m) => m.property_id === p.id));
       return {
         id: p.id, title: p.title, status: p.status, has_folder: !!driveFolderId(p.drive_url), synced_at: p.synced_at, error: p.error,
-        images: f.filter(isImage).length, documents: f.filter((x) => !isImage(x)).length,
+        images: f.filter(isPhoto).length, documents: f.filter((x) => !isPhoto(x)).length,
         missing: list.filter((d) => d.state === "puuttuu").map((d) => d.label),
         old: list.filter((d) => d.state === "vanha").map((d) => d.label),
       };

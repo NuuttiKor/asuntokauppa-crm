@@ -461,6 +461,21 @@ const isImage = (f: Pick<DriveFile, "mime_type" | "name">) =>
   (f.mime_type ?? "").startsWith("image/") || /\.(jpe?g|png|webp|heic|gif)$/i.test(f.name);
 export { isImage };
 
+/** Kohdekansion alikansio, josta asiakirjat haetaan ensisijaisesti (kirjainkoolla ei väliä). */
+export const DOCS_FOLDER = "asiakirjat";
+
+/** Kansiopolun osat "asiakirjat"-kansion jälkeen, tai null jos tiedosto ei ole asiakirjat-kansiossa.
+ *  Esim. "Asiakirjat / PTS" → ["PTS"], "asiakirjat" → []. */
+export function docsSubfolders(f: Pick<DriveFile, "folder">): string[] | null {
+  if (!f.folder) return null;
+  const parts = f.folder.split(" / ");
+  const i = parts.findIndex((x) => norm(x) === DOCS_FOLDER);
+  return i < 0 ? null : parts.slice(i + 1);
+}
+
+/** Valokuva = kuva, joka ei ole asiakirjat-kansiossa (siellä olevat kuvat ovat asiakirjoja, esim. pohjapiirros.jpg). */
+export const isPhoto = (f: Pick<DriveFile, "mime_type" | "name" | "folder">) => isImage(f) && docsSubfolders(f) === null;
+
 /** Lyhyet sanat (esim. "pts") vaaditaan kokonaisina, pidemmät saavat olla osa sanaa. */
 function nameMatches(name: string, words: string[]): boolean {
   const clean = (x: string) => norm(x).replace(/[_.\-]+/g, " ");
@@ -478,8 +493,14 @@ export function buildChecklist(
   manual: { doc_key: string; status: "ok" | "ei_tarvita"; file_id: string | null; note: string | null; updated_by: number | null }[],
   nowMs = Date.now(),
 ): DocStatus[] {
-  const docs = files.filter((f) => !isImage(f));
-  const images = files.filter(isImage);
+  // Asiakirjat: kaikki muut kuin valokuvat. Asiakirjat-kansion tiedostot tunnistetaan myös
+  // alikansion nimestä (asiakirjat / PTS / 2024.pdf → PTS) ja ne menevät muiden edelle.
+  const docs = files.filter((f) => !isPhoto(f));
+  const images = files.filter(isPhoto);
+  const matches = (f: DriveFile, words: string[]) => {
+    if (nameMatches(f.name, words)) return true;
+    return (docsSubfolders(f) ?? []).some((dir) => nameMatches(dir, words));
+  };
   return DOC_REQUIREMENTS.filter((r) => r.kinds.includes(kind)).map((r) => {
     const m = manual.find((x) => x.doc_key === r.key);
     if (m?.status === "ei_tarvita") return { key: r.key, label: r.label, hint: r.hint, state: "ei_tarvita", note: m.note, updated_by: m.updated_by };
@@ -490,8 +511,10 @@ export function buildChecklist(
     }
     const linked = m?.file_id ? files.find((f) => f.file_id === m.file_id) : null;
     const found = linked ?? docs
-      .filter((f) => nameMatches(f.name, r.match))
-      .sort((a, b) => (b.modified_at ?? "").localeCompare(a.modified_at ?? ""))[0];
+      .filter((f) => matches(f, r.match))
+      .sort((a, b) =>
+        Number(docsSubfolders(b) !== null) - Number(docsSubfolders(a) !== null)
+        || (b.modified_at ?? "").localeCompare(a.modified_at ?? ""))[0];
     if (found) {
       const age = found.modified_at ? (nowMs - Date.parse(found.modified_at)) / 86400000 : 0;
       const old = r.max_age_days != null && age > r.max_age_days;

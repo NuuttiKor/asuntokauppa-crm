@@ -2,7 +2,7 @@
 // Pääsy palvelutilillä (service account): ylläpitäjä tallentaa avaimen Workerin Secretiksi
 // GOOGLE_SERVICE_ACCOUNT_JSON ja jakaa kohteiden Drive-kansion palvelutilin sähköpostille (Lukija).
 // Vain lukuoikeus (drive.readonly). Tiedostolista tallennetaan välimuistiin drive_files-tauluun.
-import type { DriveFile } from "../shared/sales";
+import { DOCS_FOLDER, type DriveFile } from "../shared/sales";
 
 export type DriveEnv = { DB: D1Database; GOOGLE_SERVICE_ACCOUNT_JSON?: string };
 
@@ -67,14 +67,16 @@ async function gget<T>(token: string, path: string, params: Record<string, strin
 }
 
 const FOLDER = "application/vnd.google-apps.folder";
+const isDocsFolder = (name: string) => name.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim() === DOCS_FOLDER;
 
-/** Listaa kansion tiedostot kahden alikansiotason syvyyteen (enintään 600 tiedostoa). */
+/** Listaa kansion tiedostot kahden alikansiotason syvyyteen, "asiakirjat"-kansion alla neljään
+ *  tasoon asti (esim. Hannikaisenkatu 24 / asiakirjat / PTS / 2024). Enintään 600 tiedostoa. */
 export async function listFolder(env: DriveEnv, folderId: string): Promise<DriveFile[]> {
   const sa = serviceAccount(env);
   if (!sa) throw new Error("Google-pääsyä ei ole asetettu");
   const token = await accessToken(sa);
   const out: DriveFile[] = [];
-  const queue: { id: string; path: string; depth: number }[] = [{ id: folderId, path: "", depth: 0 }];
+  const queue: { id: string; path: string; depth: number; docs: boolean }[] = [{ id: folderId, path: "", depth: 0, docs: false }];
   while (queue.length && out.length < 600) {
     const dir = queue.shift()!;
     let pageToken: string | undefined;
@@ -89,7 +91,8 @@ export async function listFolder(env: DriveEnv, folderId: string): Promise<Drive
       });
       for (const f of data.files ?? []) {
         if (f.mimeType === FOLDER) {
-          if (dir.depth < 2) queue.push({ id: f.id, path: dir.path ? `${dir.path} / ${f.name}` : f.name, depth: dir.depth + 1 });
+          const docs = dir.docs || isDocsFolder(f.name);
+          if (dir.depth < (docs ? 4 : 2)) queue.push({ id: f.id, path: dir.path ? `${dir.path} / ${f.name}` : f.name, depth: dir.depth + 1, docs });
           continue;
         }
         if (f.mimeType === "application/vnd.google-apps.shortcut") continue;
