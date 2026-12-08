@@ -1,0 +1,26 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "asuntokauppa-crm",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"]
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "asuntokauppa-crm",
+      "database_id": "REPLACE_WITH_D1_DATABASE_ID",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "vars": {
+    // Cloudflare Access -tiimin osoite, esim. "asuntokauppa.cloudflareaccess.com"
+    "ACCESS_TEAM_DOMAIN": "",
+    // Cloudflare Access -sovelluksen Application Audience (AUD) -tagi
+    "ACCESS_AUD": ""
+  }
+  // Salaisuudet (wrangler secret put):
+  //   INGEST_TOKEN  – WordPress-lisäosa käyttää tätä katselukertojen ja liidien lähettämiseen
+}
