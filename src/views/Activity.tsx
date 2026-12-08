@@ -12,11 +12,13 @@ export function ActivityFeed({ limit = 100 }: { limit?: number }) {
   const describe = useDescribeChange();
   const [items, setItems] = useState<Activity[]>([]);
   useEffect(() => { api.get<Activity[]>(`/activity?limit=${limit}`).then(setItems).catch(() => {}); }, [limit]);
-  const href = (a: Activity) => a.entity_type.startsWith("contract") ? contractHref(a) : (a.entity_type === "issue" ? `/tehtavat/${a.entity_id}` : a.entity_type === "property" ? `/kohteet/${a.entity_id}` : "/tiimi");
+  const href = (a: Activity) => a.entity_type.startsWith("contract") ? contractHref(a) :
+    ({ issue: `/tehtavat/${a.entity_id}`, property: `/kohteet/${a.entity_id}`, lead: `/liidit/${a.entity_id}`, contact: `/henkilot/${a.entity_id}` } as Record<string, string>)[a.entity_type] ?? "/tiimi";
   const verb = (a: Activity) => {
     if (a.entity_type.startsWith("contract")) return describeContractActivity(a);
-    if (a.action === "created") return a.entity_type === "issue" ? "loi tehtävän" : "loi kohteen";
-    if (a.action === "imported") return "toi kohteen";
+    if (a.action === "created")
+      return ({ issue: "loi tehtävän", property: "loi kohteen", lead: a.user_id ? "loi liidin" : "uusi liidi sivustolta:", contact: a.user_id ? "lisäsi henkilön" : "uusi henkilö sivustolta:" } as Record<string, string>)[a.entity_type] ?? "loi";
+    if (a.action === "imported") return ({ issue: "toi tehtävän", contact: "toi henkilön" } as Record<string, string>)[a.entity_type] ?? "toi kohteen";
     if (a.action === "commented") return "kommentoi";
     if (a.action === "deleted") return "poisti tehtävän";
     if (a.action === "updated" && a.changes)

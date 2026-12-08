@@ -74,3 +74,58 @@ Content-Type: application/json
 
 `POST /api/import/properties` (vain ylläpitäjä) ottaa vastaan `{ "source": "sheets", "rows": [...] }`.
 Rivin `source_ref` estää saman rivin tuomisen kahdesti.
+
+## Integraatiot
+
+Kaikkien integraatioiden tila ja käyttöönotto-ohjeet näkyvät CRM:ssä kohdassa **Asetukset → Integraatiot**
+(`GET /api/integrations/status`). Sivu näyttää vain sen, onko avain asetettu, ei koskaan avainten arvoja.
+Kaikki muuttujat asetetaan Cloudflaressa: *Workers & Pages → asuntokauppa-crm → Settings → Variables and Secrets*.
+Osio on asetussivun **yläosassa**; *Build*-osion muuttujat eivät näy CRM:lle.
+
+### ActiveCampaign
+
+| Muuttuja | Tyyppi | Arvo |
+| --- | --- | --- |
+| `AC_API_URL` | Text | ActiveCampaign → Settings → Developer → URL, esim. `https://yritys.api-us1.com` |
+| `AC_API_KEY` | Secret | Samalta sivulta *Key* |
+| `AC_LIST_ID` | Text (valinnainen) | Markkinointilistan numero (Lists → avaa lista → `listid=` osoiterivillä) |
+
+- Kun henkilö tallennetaan, hänet synkronoidaan (`/api/3/contact/sync`) ja AC:n tunniste tallentuu kenttään
+  `contacts.ac_contact_id`. Tunnisteet: `asuntokauppa-crm` ja `crm-ostaja` / `crm-myyja` / `crm-muu`.
+  Listalle liitetään vain henkilöt, joilla on markkinointilupa. Henkilöitä ilman sähköpostia ei synkronoida.
+- Uusi liidi lisää tunnisteet `crm-lahde-<lähde>` ja kohteen kaupungin mukaan `crm-kaupunki-<kaupunki>`.
+  Vaiheen muutos lisää tunnisteen `crm-vaihe-<vaihe>`.
+- Synkronointi ei koskaan kaada pyyntöä. Viimeisin onnistuminen ja virhe näkyvät Integraatiot-sivulla
+  (`integration_state`: `ac.last_sync`, `ac.last_error`). Ilman muuttujia mitään ei lähetetä.
+- **Peruutukset takaisin CRM:ään:** ActiveCampaign → Settings → Developer → Manage Webhooks → Add,
+  osoite `https://asuntokauppa-crm.ap-kodit.workers.dev/api/ingest/activecampaign?token=<INGEST_TOKEN>`,
+  tapahtuma *Unsubscribes*. Peruutus asettaa henkilön markkinointiluvan pois ja kirjaa sen tapahtumalokiin.
+
+### Tuonti CSV:stä (Google Sheets ja Linear)
+
+**Asetukset → Tuonti** (vain ylläpitäjä). Valitse *Kohteet*, *Tehtävät (Linear)* tai *Henkilöt*, valitse CSV-tiedosto
+tai liitä sisältö, tarkista arvatut sarakkeet ja 20 rivin esikatselu ja paina *Tuo*.
+
+- Google Sheets: *Tiedosto → Lataa → Pilkuilla erotetut arvot (.csv)*. Myös Excelin puolipisteillä erotettu CSV käy.
+- Linear: *Settings → Import / Export → Export CSV*. Tila, prioriteetti (Urgent/High/Medium/Low → 1–4),
+  vastuuhenkilö (sähköpostilla CRM:n käyttäjään), tunnisteet, eräpäivä ja ID (`source_ref`) siirtyvät.
+  Tehtävä voidaan kytkeä kohteeseen, jos sen tunniste tai projekti on sama kuin kohteen nimi tai osoite.
+- Sama rivi ei tule kahdesti: kohteet ja tehtävät tunnistetaan lähteen ja tunnisteen perusteella
+  (kohteilla ilman ID-saraketta osoitteen ja kaupungin perusteella), henkilöt sähköpostin tai puhelinnumeron perusteella.
+- Jokainen tuotu rivi kirjautuu tapahtumalokiin (`imported`) tuojan nimellä.
+- Rajapinnat: `POST /api/import/properties`, `POST /api/import/issues`, `POST /api/import/contacts`
+  (`{ "source": "...", "rows": [...] }`, enintään 200 riviä kerralla; käyttöliittymä lähettää pienemmissä erissä).
+- Esimerkkitiedostot: `scripts/samples/`.
+
+### Testit
+
+```bash
+node --experimental-strip-types scripts/test-activecampaign.ts   # AC-synkronointi, fetch jäljitelty
+node --experimental-strip-types scripts/test-csv.ts              # CSV-jäsennin ja sarakkeiden kohdistus
+node --experimental-strip-types scripts/test-import-e2e.ts http://127.0.0.1:5173   # kehityspalvelinta vasten
+```
+
+### Tulossa
+
+Meta (liidilomakkeet ja mainoskulut), Google Ads, Google Analytics 4, Search Console ja ChatGPT-mainonta.
+Integraatiot-sivulla on kunkin kohdalla selitys siitä, mitä pääsyä ne vaativat ja mitä CRM niistä näyttäisi.

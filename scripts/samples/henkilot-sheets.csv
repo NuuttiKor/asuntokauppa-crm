@@ -1,0 +1,8 @@
+Etunimi,Sukunimi,Sähköposti,Puhelin,Asiakastyyppi,Markkinointilupa,Lisätiedot
+Matti,Meikäläinen,matti.meikalainen@example.fi,040 123 4567,Ostaja,kyllä,"Etsii kaksiota Kalliosta, budjetti 250–280 t€"
+Liisa,Virtanen,LIISA.VIRTANEN@example.fi,+358 50 765 4321,Myyjä,ei,"Myy rivitaloa Tapiolassa.
+Soita iltaisin."
+Pekka,Korhonen,,0451112223,,x,
+Anna,Nieminen,anna.nieminen@example.fi,,Muu,,"Pankin yhteyshenkilö, ""OP Helsinki"""
+Matti,Meikäläinen,matti.meikalainen@example.fi,040 123 4567,Ostaja,kyllä,Tupla samassa tiedostossa
+,,,,,,
