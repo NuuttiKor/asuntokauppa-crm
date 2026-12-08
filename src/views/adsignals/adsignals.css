@@ -1,0 +1,30 @@
+/* Asetukset → Mainosalustat. Luokat alkavat as-, jotta ne eivät törmää muihin näkymiin. */
+.as-text { margin: 0 0 8px; font-size: 13px; line-height: 1.55; color: var(--text-2); }
+.as-text b { color: var(--text); }
+.as-list { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; font-size: 13px; line-height: 1.5; color: var(--text-2); }
+.as-muted { color: var(--muted); font-size: 12px; line-height: 1.5; }
+.as-sub { display: block; color: var(--muted); font-size: 12px; font-weight: 400; white-space: normal; max-width: 420px; }
+.as-two { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 20px; }
+.as-side { display: flex; flex-direction: column; gap: 12px; padding: 12px; border-radius: var(--radius); background: var(--bg-2); align-self: start; }
+.as-ack { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 13px; color: var(--text-2); }
+.as-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.as-check { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border-radius: 8px; background: var(--brand-mint); color: var(--text); font-size: 13px; line-height: 1.5; overflow-wrap: anywhere; }
+@media (prefers-color-scheme: dark) { .as-check { background: var(--hover); } }
+.as-field { display: flex; flex-direction: column; gap: 4px; }
+.as-field-label { font-size: 12px; font-weight: 600; color: var(--text-2); }
+.as-field input, .as-field select, .as-row input { height: 32px; padding: 0 8px; min-width: 0; }
+.as-group { display: flex; flex-direction: column; gap: 6px; padding-top: 8px; border-top: 1px solid var(--border); }
+.as-row { display: grid; grid-template-columns: 130px minmax(0, 1fr); align-items: center; gap: 8px; font-size: 13px; }
+.as-metrics { display: flex; gap: 14px; flex-wrap: wrap; font-size: 13px; color: var(--text-2); }
+.as-copy { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; max-width: 100%; }
+.as-table td { white-space: normal; }
+.as-savebar { position: sticky; bottom: 12px; display: flex; align-items: center; gap: 8px; justify-content: flex-end; padding: 10px 12px; border: 1px solid var(--border-strong); border-radius: var(--radius); background: var(--panel); box-shadow: 0 6px 20px rgba(0,0,0,.12); z-index: 5; }
+.as-savebar span { margin-right: auto; font-size: 13px; font-weight: 600; }
+@media (max-width: 860px) {
+  .as-two { grid-template-columns: minmax(0, 1fr); }
+  .as-row { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+  .as-savebar { bottom: 76px; }
+}
+.as-grid { grid-template-columns: repeat(auto-fit, minmax(330px, 1fr)); }
+.as-check-row { flex-wrap: nowrap; align-items: flex-start; line-height: 1.4; }
+.as-check-row input { flex-shrink: 0; margin-top: 1px; }
