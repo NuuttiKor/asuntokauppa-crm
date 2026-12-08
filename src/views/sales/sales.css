@@ -255,3 +255,4 @@
 .sl-nodate-pill { font-size: 11px; padding: 1px 7px; border-radius: 999px; background: #fff4d6; color: #7a5a00; white-space: nowrap; }
 .sl-datefill { display: inline-flex; gap: 6px; align-items: center; margin-top: 6px; flex-wrap: wrap; }
 .sl-datefill input[type="date"] { font: inherit; font-size: 13px; padding: 3px 6px; }
+.sl-matches { margin-top: 10px; } .sl-matches select { max-width: 100%; }

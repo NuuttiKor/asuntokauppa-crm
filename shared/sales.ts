@@ -601,3 +601,33 @@ export const DEAL_IMPORT_FIELDS: { key: string; label: string; required?: boolea
   { key: "marketing_ok", label: "Markkinointilupa", guesses: ["markkinointilupa", "lupa", "markkinointi"] },
   { key: "notes", label: "Lisätiedot", guesses: ["lisätiedot", "huom", "muistiinpanot", "notes"] },
 ];
+
+// ---------------------------------------------------------------------------
+// Vanhan kaupan kytkeminen CRM-kohteeseen väljällä osoitevertailulla
+// ---------------------------------------------------------------------------
+
+export interface AddressKey { street: string; nums: number[]; letter: string | null; apt: string | null }
+
+/** Poimii osoitteesta kadun, numeron (myös 2-4), rapun kirjaimen ja asunnon numeron. "Vesangantie 2 G 15, Lahti" → vesangantie, [2], g, 15. */
+export function addressKey(s: string | null | undefined): AddressKey | null {
+  const t = String(s ?? "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").split(",")[0].trim();
+  const m = /^([a-z][a-z .-]*?[a-z])\s+(\d+)(?:\s*-\s*(\d+))?\s*([a-z])?(?:\s*(?:as\.?\s*)?(\d+))?\b/.exec(t);
+  if (!m) return null;
+  const a = Number(m[2]);
+  const b = m[3] ? Number(m[3]) : a;
+  const nums: number[] = [];
+  for (let i = Math.min(a, b); i <= Math.max(a, b) && nums.length < 10; i++) nums.push(i);
+  return { street: m[1].replace(/\s+/g, " "), nums, letter: m[4] ?? null, apt: m[5] ?? null };
+}
+
+/** Voiko kuvista/taulukosta luettu osoite (usein ilman asunnon numeroa) tarkoittaa CRM-kohteen osoitetta? */
+export function addressMatches(from: AddressKey, prop: AddressKey): boolean {
+  if (from.street !== prop.street) return false;
+  if (!from.nums.some((n) => prop.nums.includes(n))) return false;
+  if (from.letter && prop.letter && from.letter !== prop.letter) return false;
+  if (from.apt && prop.apt && from.apt !== prop.apt) return false;
+  return true;
+}
+
+export interface ImportMatchCandidate { id: number; title: string; address: string | null; status: string; rooms: number | null }
+export interface ImportMatch { row: number; property_id: number | null; how: "osoite" | "arvio" | "valittu" | null; candidates: ImportMatchCandidate[] }

@@ -9,7 +9,7 @@ import { EmptyState, Modal, fmtDate, fmtEur } from "../../components/ui";
 import { bumpLeads, useApiData } from "../../leadsStore";
 import { LIcon, fmtPhone } from "../leads/common";
 import { parseCsv, readCsvFile } from "../integrations/csv";
-import { DEAL_IMPORT_FIELDS, DEAL_TAG_PRESETS, PROPERTY_TYPE_OPTIONS, type BuyerRow, type BuyersData } from "../../../shared/sales";
+import { DEAL_IMPORT_FIELDS, DEAL_TAG_PRESETS, PROPERTY_TYPE_OPTIONS, type BuyerRow, type BuyersData, type ImportMatch } from "../../../shared/sales";
 import { DealModal, TagList, todayIso } from "./common";
 
 type Filters = {
@@ -305,13 +305,17 @@ function guessMapping(headers: string[]): Record<string, number> {
 
 const TEMPLATE = "Kauppapäivä;Kohde;Osoite;Postinumero;Kaupunki;Kaupunginosa;Talotyyppi;Huoneita;Pinta-ala m²;Velaton hinta €;Pyyntihinta €;Palkkio €;Ostajan nimi;Ostajan sähköposti;Ostajan puhelin;Toinen ostaja;Ostaja 2 sähköposti;Ostaja 2 puhelin;Käyttötarkoitus;Markkinointilupa\r\n15.3.2025;Kaksio, Kallio;Fleminginkatu 5 A 3;00530;Helsinki;Kallio;kerrostalo;2;52,5;312000;319000;9000;Matti Meikäläinen;matti@example.com;040 123 4567;Maija Meikäläinen;maija@example.com;040 765 4321;Omaan käyttöön;kyllä\r\n";
 
-type ImportResult = { created: number; skipped: number; linked: number; buyers_created: number; errors: { row: number; error: string }[] };
+type ImportResult = { created: number; skipped: number; linked: number; buyers_created: number; errors: { row: number; error: string }[]; matches?: ImportMatch[] };
+
+const STATUS_FI: Record<string, string> = { myyty: "myyty", arkisto: "arkistossa", varattu: "varattu" };
 
 function ImportModal({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
   const { toast } = useStore();
   const [text, setText] = useState("");
   const [map, setMap] = useState<Record<string, number>>({});
   const [check, setCheck] = useState<ImportResult | null>(null);
+  // Rivikohtainen CRM-kohteen valinta: kohteen id, "none" = ei kytketä
+  const [pick, setPick] = useState<Record<number, string>>({});
   const [busy, setBusy] = useState(false);
   const parsed = useMemo(() => (text.trim() ? parseCsv(text) : null), [text]);
   useEffect(() => { if (parsed) setMap(guessMapping(parsed.headers)); setCheck(null); }, [parsed]);
@@ -325,8 +329,12 @@ function ImportModal({ onClose, onDone }: { onClose: () => void; onDone: () => v
   const run = async (dry: boolean) => {
     setBusy(true);
     try {
-      const r = await api.post<ImportResult>("/sales/deals/import", { rows, dry_run: dry });
-      if (dry) setCheck(r);
+      const send = rows.map((r, i) => (pick[i + 1] ? { ...r, property_id: pick[i + 1] } : r));
+      const r = await api.post<ImportResult>("/sales/deals/import", { rows: send, dry_run: dry });
+      if (dry) {
+        setCheck(r);
+        setPick(Object.fromEntries((r.matches ?? []).map((m) => [m.row, m.property_id ? String(m.property_id) : "none"])));
+      }
       else {
         toast(`Tuotu ${r.created} kauppaa${r.skipped ? `, ${r.skipped} oli jo CRM:ssä` : ""}`);
         onDone();
@@ -379,6 +387,34 @@ function ImportModal({ onClose, onDone }: { onClose: () => void; onDone: () => v
                 {check.created} kauppaa voidaan tuoda{check.skipped ? `, ${check.skipped} on jo CRM:ssä (ohitetaan)` : ""}.
                 {noDates > 0 && <> {noDates} riviltä puuttuu kauppapäivä, ne tuodaan merkinnällä "päivä puuttuu".</>}
                 {check.errors.length > 0 && <> {check.errors.length} riviä ei kelpaa: {check.errors.slice(0, 5).map((e) => `rivi ${e.row}: ${e.error}`).join("; ")}{check.errors.length > 5 ? " …" : ""}</>}
+              </div>
+            )}
+            {check && (check.matches ?? []).length > 0 && (
+              <div className="sl-matches">
+                <p className="small"><b>Kytkentä CRM:n kohteisiin.</b> Kauppa liitetään kohteelle, jolloin se näkyy kohteen sivulla. Ehdotukset ovat myytyjä kohteita, joille ei ole vielä kirjattu kauppaa. Tarkista ja vaihda tarvittaessa.</p>
+                <table className="sl-table">
+                  <thead><tr><th>Rivi</th><th>Tuotava kauppa</th><th>CRM-kohde</th></tr></thead>
+                  <tbody>{check.matches!.map((m) => {
+                    const r = rows[m.row - 1] ?? {};
+                    return (
+                      <tr key={m.row}>
+                        <td>{m.row}</td>
+                        <td>{r.title || r.address}<div className="muted small">{r.buyer_name || r.buyer_email}</div></td>
+                        <td>
+                          {m.how === "osoite" ? <span>Sama osoite, kytketään</span> : (
+                            <select value={pick[m.row] ?? "none"} onChange={(e) => setPick({ ...pick, [m.row]: e.target.value })}>
+                              <option value="none">Ei kytketä kohteeseen</option>
+                              {m.candidates.map((c) => (
+                                <option key={c.id} value={c.id}>{c.address || c.title}{c.rooms ? ` · ${c.rooms} h` : ""} · {STATUS_FI[c.status] ?? c.status}</option>
+                              ))}
+                            </select>
+                          )}
+                          {m.how !== "osoite" && m.candidates.length > 1 && !m.property_id && <div className="muted small">{m.candidates.length} mahdollista kohdetta, valitse oikea</div>}
+                        </td>
+                      </tr>
+                    );
+                  })}</tbody>
+                </table>
               </div>
             )}
             <div className="modal-foot">
