@@ -10,12 +10,13 @@ import type { Context, Next } from "hono";
 import type { User } from "../shared/constants";
 import {
   CONTACT_KINDS, LEAD_STAGES,
-  type IngestEvent, type IngestLead, type LeadScore,
+  type ContactHeat, type IngestEvent, type IngestLead, type LeadScore,
 } from "../shared/leads";
 import { computeLeadScore, type ScoreEvent } from "./scoring";
+import { cleanAcId, cleanEmail, cleanLinkToken, identifyVisitors, newLinkToken, type IdentifyHint } from "./identify";
 import { onContactSaved, onLeadCreated, onLeadStageChanged, type HookEnv } from "./integrations/hooks";
 
-type Env = { DB: D1Database; INGEST_TOKEN?: string };
+type Env = { DB: D1Database; INGEST_TOKEN?: string; WP_SITE_URL?: string };
 type Vars = { user: User };
 type C = Context<{ Bindings: Env; Variables: Vars }>;
 
@@ -42,7 +43,7 @@ const nowIso = () => new Date().toISOString();
 const daysAgoIso = (d: number) => new Date(Date.now() - d * DAY).toISOString();
 const MAX_INGEST_BYTES = 64 * 1024;
 const VISITOR_RE = /^[A-Za-z0-9_-]{8,64}$/;
-const EVENT_TYPES = new Set(["pageview", "property_view", "phone_click", "email_click", "form_submit"]);
+const EVENT_TYPES = new Set(["pageview", "property_view", "phone_click", "email_click", "form_submit", "identify"]);
 const CLOSED_STAGES = ["kauppa", "menetetty"];
 
 /** Rajaa merkkijonon pituuden; tyhjä → null. */
@@ -319,8 +320,24 @@ leadRoutes.post("/ingest/events", requireIngestToken, async (c) => {
   const stmts: D1PreparedStatement[] = [];
   const eventStmts: D1PreparedStatement[] = [];
   const views = new Map<string, number>(); // "propertyId|day" → katselut
+  // Tunnistusvihjeet kävijöittäin; vahvin voittaa: henkilökohtainen linkki > uutiskirje > lomakkeen sähköposti.
+  const hints = new Map<string, IdentifyHint>();
+  const RANK = { token: 3, ac: 2, email: 1 } as const;
+  const hint = (vid: string, h: IdentifyHint | null) => {
+    if (!h) return;
+    const cur = hints.get(vid);
+    if (!cur || RANK[h.kind] > RANK[cur.kind]) hints.set(vid, h);
+  };
 
   for (const { e, ts, sid } of valid) {
+    const token = cleanLinkToken(e.link_token);
+    hint(e.visitor_id, token ? { kind: "token", value: token } : null);
+    const acId = cleanAcId(e.ac_id);
+    hint(e.visitor_id, acId ? { kind: "ac", value: acId } : null);
+    if (e.type === "identify") {
+      const email = cleanEmail(e.email);
+      hint(e.visitor_id, email ? { kind: "email", value: email } : null);
+    }
     const ex = existing.get(e.visitor_id);
     let a = agg.get(e.visitor_id);
     if (!a) {
@@ -333,6 +350,7 @@ leadRoutes.post("/ingest/events", requireIngestToken, async (c) => {
     const utm = cleanUtm(e.utm);
     if (a.isNew && !a.utm && utm) a.utm = JSON.stringify(utm);
     if (e.type === "pageview" || e.type === "property_view") a.pageviews++;
+    if (e.type === "identify") continue; // ei tallenneta tapahtumaksi eikä pisteytetä (sähköposti ei jää lokiin)
 
     const p = e.site_ref || e.site_url ? await prop(e) : null;
     const url = clip(e.url, 1000);
@@ -379,6 +397,8 @@ leadRoutes.post("/ingest/events", requireIngestToken, async (c) => {
     ).bind(Number(pid), day, n));
   }
   await db.batch([...stmts, ...eventStmts]);
+  // Uutiskirjeen linkistä tullut kävijä liitetään henkilöön (käynnit nostavat hänen lämpöpisteitään).
+  if (hints.size) background(c, async () => { await identifyVisitors(hookEnv(c) as never, hints); });
   return c.json({ ok: true, accepted: valid.length, ignored });
 });
 
@@ -459,21 +479,79 @@ const CONTACT_SELECT = `
     (SELECT COUNT(*) FROM leads l WHERE l.contact_id = ct.id AND l.stage NOT IN ('kauppa','menetetty')) AS open_leads
   FROM contacts ct`;
 
-// Palauttaa tavallisen taulukon Contact-olioita (muut osat käyttävät tätä muotoa sellaisenaan).
-leadRoutes.get("/contacts", async (c) => {
-  const q = (c.req.query("q") ?? "").trim();
-  const limit = Math.min(1000, Math.max(1, Number(c.req.query("limit") ?? 500) || 500));
-  if (!q) {
-    const { results } = await c.env.DB.prepare(`${CONTACT_SELECT} ORDER BY ct.updated_at DESC LIMIT ?`).bind(limit).all();
-    return c.json(results);
+/** Henkilöt, joilla on sivustokäyntejä tai uutiskirjetapahtumia 30 päivän sisällä. */
+async function activeContactIds(db: D1Database): Promise<number[]> {
+  const since = daysAgoIso(30);
+  const { results } = await db.prepare(
+    `SELECT contact_id AS id FROM visitors WHERE contact_id IS NOT NULL AND last_seen >= ?1
+     UNION SELECT contact_id AS id FROM email_events WHERE contact_id IS NOT NULL AND created_at >= ?1`,
+  ).bind(since).all<{ id: number }>();
+  return results.map((r) => r.id);
+}
+
+/** Lämpö listaa varten: pisteet, luokka ja tärkein syy (koko perustelulista vain henkilön sivulla). */
+async function contactHeat(db: D1Database, ids: number[]) {
+  const out = new Map<number, ContactHeat>();
+  const now = new Date();
+  for (let i = 0; i < ids.length; i += 400) {
+    const events = await eventsForContacts(db, ids.slice(i, i + 400));
+    for (const [cid, evs] of events) {
+      const s = computeLeadScore(evs, { now });
+      if (s.score <= 0) continue;
+      const last = evs.reduce((m, e) => (e.created_at > m ? e.created_at : m), "");
+      out.set(cid, { score: s.score, warmth: s.warmth, reason: s.reasons.find((r) => !r.startsWith("Viimeksi sivustolla")) ?? s.reasons[0] ?? null, last_active: last || null });
+    }
   }
-  const like = `%${q}%`;
-  const digits = q.replace(/\D/g, "").replace(/^(358|0)/, "");
-  const { results } = await c.env.DB.prepare(
-    `${CONTACT_SELECT} WHERE ct.name LIKE ?1 OR ct.email LIKE ?1 OR (?2 <> '' AND ct.phone LIKE ?2)
-     ORDER BY ct.updated_at DESC LIMIT ?3`,
-  ).bind(like, digits.length >= 3 ? `%${digits}%` : "", limit).all();
-  return c.json(results);
+  return out;
+}
+
+// Palauttaa tavallisen taulukon Contact-olioita (muut osat käyttävät tätä muotoa sellaisenaan).
+// sort=lampimmat (oletus): ensin henkilöt, joilla on lämpöpisteitä, kuumimmat ensin; sitten muut
+// viimeksi muokattu -järjestyksessä (only=lampimat: vain lämpöiset). sort=muokatut: pelkkä muokkausjärjestys. Jokaisella rivillä heat (tai null).
+leadRoutes.get("/contacts", async (c) => {
+  const db = c.env.DB;
+  const q = (c.req.query("q") ?? "").trim();
+  const sort = c.req.query("sort") === "muokatut" ? "muokatut" : "lampimmat";
+  const limit = Math.min(1000, Math.max(1, Number(c.req.query("limit") ?? 500) || 500));
+  let rows: Record<string, unknown>[];
+  let heat = new Map<number, ContactHeat>();
+  if (!q) {
+    if (sort === "lampimmat") {
+      heat = await contactHeat(db, await activeContactIds(db));
+      const warmIds = [...heat.entries()].sort((a, b) => b[1].score - a[1].score).map(([id]) => id).slice(0, limit);
+      const warm: Record<string, unknown>[] = [];
+      for (let i = 0; i < warmIds.length; i += 90) {
+        const chunk = warmIds.slice(i, i + 90);
+        const { results } = await db.prepare(`${CONTACT_SELECT} WHERE ct.id IN (${chunk.map(() => "?").join(",")})`).bind(...chunk).all();
+        warm.push(...results);
+      }
+      warm.sort((a, b) => heat.get(b.id as number)!.score - heat.get(a.id as number)!.score);
+      const rest = c.req.query("only") === "lampimat" ? 0 : limit - warm.length;
+      const { results: others } = rest > 0
+        ? await db.prepare(`${CONTACT_SELECT} WHERE ct.id NOT IN (SELECT value FROM json_each(?)) ORDER BY ct.updated_at DESC LIMIT ?`)
+          .bind(JSON.stringify(warmIds), rest).all()
+        : { results: [] as Record<string, unknown>[] };
+      rows = [...warm, ...others];
+    } else {
+      rows = (await db.prepare(`${CONTACT_SELECT} ORDER BY ct.updated_at DESC LIMIT ?`).bind(limit).all()).results;
+      heat = await contactHeat(db, rows.map((r) => r.id as number));
+    }
+  } else {
+    const like = `%${q}%`;
+    const digits = q.replace(/\D/g, "").replace(/^(358|0)/, "");
+    rows = (await db.prepare(
+      `${CONTACT_SELECT} WHERE ct.name LIKE ?1 OR ct.email LIKE ?1 OR (?2 <> '' AND ct.phone LIKE ?2)
+       ORDER BY ct.updated_at DESC LIMIT ?3`,
+    ).bind(like, digits.length >= 3 ? `%${digits}%` : "", limit).all()).results;
+    heat = await contactHeat(db, rows.map((r) => r.id as number));
+    if (sort === "lampimmat") rows.sort((a, b) => (heat.get(b.id as number)?.score ?? 0) - (heat.get(a.id as number)?.score ?? 0));
+  }
+  return c.json(rows.map((r) => ({ ...r, heat: heat.get(r.id as number) ?? null })));
+});
+
+leadRoutes.get("/contacts/count", async (c) => {
+  const r = await c.env.DB.prepare("SELECT COUNT(*) AS n FROM contacts").first<{ n: number }>();
+  return c.json({ total: r?.n ?? 0 });
 });
 
 leadRoutes.post("/contacts", async (c) => {
@@ -517,6 +595,56 @@ leadRoutes.get("/contacts/:id", async (c) => {
     visitors: visitors.map((v) => ({ ...v, first_utm: parseJson(v.first_utm) })),
     score: computeLeadScore(events),
   });
+});
+
+// ---------------------------------------------------------------------------
+// Henkilökohtainen linkki: myyjä lähettää linkin, klikkaus tunnistaa vastaanottajan sivustolla.
+// ---------------------------------------------------------------------------
+
+const LINK_CHANNELS: Record<string, string> = { kopio: "kopioi", sahkoposti: "lähetti sähköpostilla", tekstiviesti: "lähetti tekstiviestillä", whatsapp: "lähetti WhatsAppilla" };
+
+async function personalLink(c: C, contactId: number, propertyId: number | null) {
+  const db = c.env.DB;
+  const ct = await db.prepare("SELECT id, link_token FROM contacts WHERE id = ?").bind(contactId).first<{ id: number; link_token: string | null }>();
+  if (!ct) throw new HttpError(404, "Henkilöä ei löytynyt");
+  let token = ct.link_token;
+  if (!token) {
+    token = newLinkToken();
+    await db.prepare("UPDATE contacts SET link_token = ? WHERE id = ? AND link_token IS NULL").bind(token, contactId).run();
+    token = (await db.prepare("SELECT link_token FROM contacts WHERE id = ?").bind(contactId).first<{ link_token: string }>())!.link_token;
+  }
+  const site = (typeof c.env.WP_SITE_URL === "string" && c.env.WP_SITE_URL) || "https://asuntokauppa.com";
+  const base = new URL(site);
+  let target = new URL("/", base);
+  let title: string | null = null;
+  if (propertyId) {
+    const p = await db.prepare("SELECT title, site_url FROM properties WHERE id = ?").bind(propertyId).first<{ title: string; site_url: string | null }>();
+    if (!p) throw new HttpError(404, "Kohdetta ei löytynyt");
+    if (!p.site_url) throw new HttpError(400, "Kohteella ei ole sivuston osoitetta");
+    const u = new URL(p.site_url, base);
+    if (u.hostname.replace(/^www\./, "") !== base.hostname.replace(/^www\./, "")) throw new HttpError(400, "Kohteen osoite ei ole sivustolla");
+    target = u;
+    title = p.title;
+  }
+  target.searchParams.set("akh", token);
+  return { url: target.toString(), title };
+}
+
+leadRoutes.get("/contacts/:id/link", async (c) => {
+  const pid = Number(c.req.query("property_id") ?? 0) || null;
+  return c.json(await personalLink(c, idParam(c), pid));
+});
+
+// Kirjaa lähetyksen lokiin tekijän nimellä: { property_id?, channel }
+leadRoutes.post("/contacts/:id/link/sent", async (c) => {
+  const id = idParam(c);
+  const b = await body(c);
+  const pid = Number(b.property_id ?? 0) || null;
+  const channel = typeof b.channel === "string" && b.channel in LINK_CHANNELS ? b.channel : "kopio";
+  const { title } = await personalLink(c, id, pid);
+  const kuvaus = `${LINK_CHANNELS[channel]} henkilökohtaisen linkin ${title ? `kohteeseen ${title}` : "sivustolle"}`;
+  await logActivity(c.env.DB, c.get("user").id, "contact", id, "marketing", { kuvaus: [null, kuvaus] });
+  return c.json({ ok: true });
 });
 
 leadRoutes.patch("/contacts/:id", async (c) => {

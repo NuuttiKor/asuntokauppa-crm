@@ -24,6 +24,8 @@ const paths = {
   form: "M4 2.5h8a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1zM5.5 6h5M5.5 8.5h5M5.5 11h3",
   check: "M3.5 8.5 6.5 11.5 12.5 4.5",
   skip: "M4 4l8 8M12 4l-8 8",
+  link: "M6.5 9.5l3-3M7 4.5l1-1a2.5 2.5 0 0 1 3.5 3.5l-1 1M9 11.5l-1 1A2.5 2.5 0 0 1 4.5 9l1-1",
+  chat: "M2.5 3.5h11v7h-6l-3 2.5v-2.5h-2z",
 } as const;
 export type LIconName = keyof typeof paths;
 
@@ -118,7 +120,7 @@ export function VisitorTimeline({ events }: { events: TimelineEvent[] | null }) 
     return (
       <section>
         <h3 className="section-title">Sivustokäynnit</h3>
-        <div className="muted small vt-empty">Ei tunnistettuja käyntejä sivustolla. Käynnit liitetään henkilöön, kun hän jättää yhteydenottopyynnön.</div>
+        <div className="muted small vt-empty">Ei tunnistettuja käyntejä sivustolla. Käynnit liitetään henkilöön, kun hän täyttää sivuston lomakkeen tai avaa uutiskirjeen tai henkilökohtaisen linkin.</div>
       </section>
     );
   }

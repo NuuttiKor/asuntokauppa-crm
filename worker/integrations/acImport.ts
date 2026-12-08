@@ -126,6 +126,11 @@ export async function fetchAcContact(cfg: CfgLike, acId: string): Promise<AcPers
   return r.people.find((p) => p.acId === acId) ?? null;
 }
 
+export async function fetchAcContactByEmail(cfg: CfgLike, email: string): Promise<AcPerson | null> {
+  const r = parseAcPage(await acGet<RawPage>(cfg, `/contacts?email=${encodeURIComponent(email)}&${INCLUDE}`));
+  return r.people.find((p) => p.email === email) ?? r.people[0] ?? null;
+}
+
 // ---------------------------------------------------------------------------
 // Tallennus CRM:ään
 // ---------------------------------------------------------------------------

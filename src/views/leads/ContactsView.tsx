@@ -1,13 +1,13 @@
 // Henkilöt: ostajat, myyjät ja muut yhteystiedot.
-import { useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { api, ApiError } from "../../api";
 import { useStore } from "../../store";
 import { Link, useRouter } from "../../router";
 import { EmptyState, Modal, fmtRelative } from "../../components/ui";
 import { Icon } from "../../components/icons";
 import { bumpLeads, useApiData, type ContactItem } from "../../leadsStore";
-import { CONTACT_KINDS, CONTACT_KIND_LABELS, type ContactKind } from "../../../shared/leads";
-import { fmtPhone } from "./common";
+import { CONTACT_KINDS, CONTACT_KIND_LABELS, type ContactHeat, type ContactKind } from "../../../shared/leads";
+import { LIcon, WARMTH_LABELS, fmtPhone } from "./common";
 
 function initials(name: string | null | undefined, fallback: string) {
   const s = (name || fallback).trim();
@@ -68,22 +68,45 @@ export function NewContactModal({ onClose }: { onClose: () => void }) {
   );
 }
 
+type ContactSort = "lampimmat" | "muokatut";
+
+/** Henkilörivin lämpömerkki: luokka + pisteet, vihjeenä tärkein syy. */
+export function HeatBadge({ heat }: { heat: ContactHeat | null | undefined }) {
+  if (!heat) return null;
+  return (
+    <span className={`warmth warmth-${heat.warmth}`} title={`${heat.score}/100${heat.reason ? " · " + heat.reason : ""}`}>
+      {heat.warmth === "kuuma" ? <LIcon name="flame" size={11} /> : <span className="warmth-dot" />}
+      {WARMTH_LABELS[heat.warmth]}<span className="warmth-num">{heat.score}</span>
+    </span>
+  );
+}
+
+function useDebounced<T>(value: T, ms: number) {
+  const [v, setV] = useState(value);
+  useEffect(() => { const t = setTimeout(() => setV(value), ms); return () => clearTimeout(t); }, [value, ms]);
+  return v;
+}
+
 export function ContactsView() {
-  const { data, loading, error } = useApiData<ContactItem[]>("/contacts");
+  const [sort, setSort] = useState<ContactSort>(() => (localStorage.getItem("henkilot-jarjestys") as ContactSort) || "lampimmat");
   const [kind, setKind] = useState<ContactKind | "">("");
+  const [warmOnly, setWarmOnly] = useState(false);
   const [q, setQ] = useState("");
+  const dq = useDebounced(q.trim(), 300);
   const [adding, setAdding] = useState(false);
+  // Haku tehdään palvelimella, jotta kaikki henkilöt (myös yli 500:n) löytyvät.
+  const path = `/contacts?sort=${sort}${dq.length >= 2 ? `&q=${encodeURIComponent(dq)}` : ""}${warmOnly && dq.length < 2 ? "&only=lampimat" : ""}`;
+  const { data, loading, error } = useApiData<ContactItem[]>(path);
+  const { data: count } = useApiData<{ total: number }>("/contacts/count");
+  const chooseSort = (s: ContactSort) => { setSort(s); localStorage.setItem("henkilot-jarjestys", s); };
 
   const list = useMemo(() => {
     let l = data ?? [];
     if (kind) l = l.filter((c) => c.kind === kind);
-    const s = q.trim().toLowerCase();
-    if (s) {
-      const digits = s.replace(/\D/g, "").replace(/^(358|0)/, "");
-      l = l.filter((c) => [c.name, c.email].some((v) => v?.toLowerCase().includes(s)) || (digits.length >= 3 && c.phone?.includes(digits)));
-    }
+    if (warmOnly) l = l.filter((c) => c.heat);
     return l;
-  }, [data, kind, q]);
+  }, [data, kind, warmOnly]);
+  const warmCount = (data ?? []).filter((c) => c.heat && (c.heat.warmth === "kuuma" || c.heat.warmth === "lampea")).length;
 
   return (
     <>
@@ -100,20 +123,44 @@ export function ContactsView() {
         <input className="search ct-search" type="search" placeholder="Hae nimellä, puhelimella…" value={q} onChange={(e) => setQ(e.target.value)} />
         <button className="btn btn-primary hide-mobile" onClick={() => setAdding(true)}><Icon name="plus" size={14} />Uusi henkilö</button>
       </header>
+      <div className="ct-toolbar">
+        <select className="chip-select" value={sort} onChange={(e) => chooseSort(e.target.value as ContactSort)} aria-label="Järjestys">
+          <option value="lampimmat">Lämpimimmät ensin</option>
+          <option value="muokatut">Viimeksi muokatut ensin</option>
+        </select>
+        <label className="ct-toggle">
+          <input type="checkbox" checked={warmOnly} onChange={(e) => setWarmOnly(e.target.checked)} />
+          <span title="Käynyt sivustolla tai avannut uutiskirjeen viimeisen 30 päivän aikana">Vain aktiiviset (30 pv)</span>
+        </label>
+        <span className="muted small ct-count">
+          {data ? `${list.length}${count && count.total > list.length && !dq && !warmOnly ? ` / ${count.total}` : ""} henkilöä` : ""}
+          {sort === "lampimmat" && warmCount > 0 ? ` · ${warmCount} kuumaa tai lämmintä` : ""}
+        </span>
+      </div>
       {loading && !data ? <div className="lb-loading muted">Ladataan…</div>
         : error ? <EmptyState title="Henkilöitä ei voitu ladata">{error}</EmptyState>
-        : !list.length ? <EmptyState title={q || kind ? "Ei osumia" : "Ei vielä henkilöitä"}>Henkilöt syntyvät sivuston lomakkeista, puheluista ja uusista liideistä.</EmptyState>
-        : (
+        : !list.length ? (
+          <EmptyState title={q || kind || warmOnly ? "Ei osumia" : "Ei vielä henkilöitä"}>
+            {warmOnly
+              ? "Kukaan ei ole käynyt sivustolla tai avannut uutiskirjettä viimeisen 30 päivän aikana. Käynnit liitetään henkilöön lomakkeista, uutiskirjeen linkeistä ja henkilökohtaisista linkeistä."
+              : "Henkilöt syntyvät sivuston lomakkeista, puheluista ja uusista liideistä."}
+          </EmptyState>
+        ) : (
           <div className="list ct-list">
             {list.map((c) => (
               <Link key={c.id} to={`/henkilot/${c.id}`} className="row ct-row">
                 <ContactAvatar c={c} />
                 <span className="ct-main">
                   <span className="ct-name">{c.name || c.email || fmtPhone(c.phone) || `#${c.id}`}</span>
-                  <span className="muted small ct-sub">{[fmtPhone(c.phone), c.email].filter(Boolean).join(" · ") || "Ei yhteystietoja"}</span>
+                  <span className="muted small ct-sub">
+                    {c.heat?.reason
+                      ? `${c.heat.reason}${c.heat.last_active ? " · " + fmtRelative(c.heat.last_active) : ""}`
+                      : [fmtPhone(c.phone), c.email].filter(Boolean).join(" · ") || "Ei yhteystietoja"}
+                  </span>
                 </span>
                 <span className="row-meta">
-                  <span className={`kind-badge kind-${c.kind}`}>{CONTACT_KIND_LABELS[c.kind]}</span>
+                  <HeatBadge heat={c.heat} />
+                  <span className={`kind-badge kind-${c.kind} hide-mobile`}>{CONTACT_KIND_LABELS[c.kind]}</span>
                   {(c.open_leads ?? 0) > 0 && <span className="chip">{c.open_leads} avointa</span>}
                   {c.marketing_ok ? <span className="chip hide-mobile" title="Markkinointilupa">Markkinointilupa</span> : null}
                   <span className="muted small hide-mobile ct-updated">{fmtRelative(c.updated_at)}</span>
