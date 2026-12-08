@@ -28,7 +28,8 @@ function b64urlDecode(s: string): Uint8Array {
   return out;
 }
 
-export async function verifyAccessJwt(token: string, teamDomain: string, aud: string): Promise<string> {
+export async function verifyAccessJwt(token: string, teamDomainRaw: string, aud: string): Promise<string> {
+  const teamDomain = teamDomainRaw.trim().replace(/^https?:\/\//, "").replace(/\/.*$/, "");
   const parts = token.split(".");
   if (parts.length !== 3) throw new Error("Virheellinen tunniste");
   const [h, p, s] = parts;
@@ -58,9 +59,11 @@ export async function verifyAccessJwt(token: string, teamDomain: string, aud: st
     email?: string;
   };
   const auds = Array.isArray(payload.aud) ? payload.aud : [payload.aud];
-  if (!auds.includes(aud)) throw new Error("Väärä sovellus");
+  // ACCESS_AUD voi sisältää useita pilkulla erotettuja tageja (esim. tuotanto ja esikatselu).
+  const allowed = aud.split(",").map((s) => s.trim()).filter(Boolean);
+  if (!auds.some((a) => allowed.includes(a))) throw new Error("ACCESS_AUD ei vastaa Access-sovelluksen AUD-tagia");
   if (payload.exp * 1000 < Date.now()) throw new Error("Tunniste vanhentunut");
-  if (payload.iss !== `https://${teamDomain}`) throw new Error("Väärä myöntäjä");
+  if (payload.iss !== `https://${teamDomain}`) throw new Error("ACCESS_TEAM_DOMAIN ei vastaa tunnisteen myöntäjää");
   if (!payload.email) throw new Error("Sähköposti puuttuu");
   return payload.email.toLowerCase();
 }
