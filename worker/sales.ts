@@ -6,6 +6,7 @@ import type { Context } from "hono";
 import type { User } from "../shared/constants";
 import { onContactSaved, onDealBuyers, onLeadCreated, onLeadStageChanged, type HookEnv } from "./integrations/hooks";
 import { normalizePhone } from "./leads";
+import suggestionRoutes from "./suggestions";
 import { fileResponse, serviceAccount, syncProperty, type DriveEnv } from "./drive";
 import {
   DEAL_STATUSES, DEAL_STATUS_LABELS, DOC_REQUIREMENTS, INTERESTS, INTEREST_LABELS, MATCH_THRESHOLD, OFFER_STATUSES, OFFER_STATUS_LABELS,
@@ -1295,5 +1296,8 @@ sales.post("/drive/sync-all", async (c) => {
   }
   return c.json({ synced: ok, errors: [...new Set(errors)] });
 });
+
+// Ostajaehdotukset (aiemmat ostajat, hakutoiveet) ja liidien muistutukset: worker/suggestions.ts
+sales.route("/", suggestionRoutes);
 
 export default sales;
