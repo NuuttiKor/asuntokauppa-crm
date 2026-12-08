@@ -6,6 +6,7 @@ import { leadRoutes } from "./leads";
 import integrationRoutes from "./integrations/routes";
 import { marketing, marketingIngest } from "./marketing";
 import contracts from "./contracts";
+import { reports } from "./reports";
 import {
   ISSUE_STATUSES,
   PROPERTY_STATUSES,
@@ -468,6 +469,8 @@ app.route("/", integrationRoutes);
 app.route("/marketing", marketing);
 // Kauppakirjat (worker/contracts.ts)
 app.route("/contracts", contracts);
+
+app.route("/reports", reports);
 
 app.all("*", (c) => c.json({ error: "Ei löytynyt" }, 404));
 

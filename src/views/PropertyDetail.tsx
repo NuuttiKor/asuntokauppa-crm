@@ -105,6 +105,7 @@ export function PropertyDetail({ id, onNewIssue }: { id: number; onNewIssue: (d:
         </button>
         <span className="muted">Kohteet › K-{p.id}</span>
         <span className="spacer" />
+        <button className="btn" onClick={() => navigate(`/raportit/kohteet/${p.id}`)}><Icon name="chart" size={14} />Raportti</button>
         {p.drive_url && <a className="btn" href={p.drive_url} target="_blank" rel="noreferrer"><Icon name="folder" size={14} />Kuvat ja dokumentit</a>}
       </header>
       <div className="detail-body">

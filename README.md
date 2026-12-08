@@ -51,6 +51,28 @@ POST /api/ingest/marketing/email-send
 Luvut ovat kampanjan kokonaismääriä, joten saman tiedon voi lähettää uudelleen. Kanava merkitään tällöin
 automaattiseksi (*auto*). Kanavat: `website, etuovi, oikotie, meta, google_ads, chatgpt_ads, email, some`.
 
+## Raportit
+
+**Raportit-sivu** (`/raportit`, pikanäppäin `G` + `R`, etusivulla tiivistelmä). Kaikki luvut lasketaan olemassa olevasta
+datasta (liidit, puhelinklikkaukset, kävijät, katselut, markkinointikanavat ja tapahtumaloki) valitulle ajanjaksolle
+ja verrataan edelliseen yhtä pitkään jaksoon. Ajat Suomen aikaa.
+
+- *Yleiskuva*: automaattiset havainnot, tunnusluvut (yhteydenotot, näytöt, tarjoukset, kaupat, kulut, hinta per yhteydenotto,
+  vasteaika), kuukausitavoitteet (johto asettaa), kehitys ajan yli, lähteet, putki, kiinnostavimmat kohteet ja datan laatu.
+- *Lähteet*: kanavat (Meta, Google Ads, ChatGPT Ads, tekoälyhaut, orgaaninen haku, sähköpostilista, some, Etuovi/Oikotie,
+  suositus, suora) kävijöineen, liideineen, näyttöön etenemisineen ja kuluineen, yhteydenottotavat ja kampanjat (utm_campaign).
+  Liidit saa CSV:nä (`GET /api/reports/leads.csv?from=&to=`, avautuu Excelissä ja Sheetsissä).
+- *Myyntiputki*: jakson liidien läpimeno vaiheittain, keskimääräinen aika vaiheessa, menetyksen syyt ja yhteydenottojen ajankohdat.
+- *Kohteet*: jokaisen kohteen tila ja kesto, myyntiaika, katselut 8 viikolta ja suunta, yhteydenotot, näytöt, tarjoukset,
+  paras kanava, kulut ja huomiot (esim. paljon katseluja mutta ei yhteydenottoja). Kohteen oma raportti (`/raportit/kohteet/:id`)
+  näyttää tilahistorian ja viikoittaisen kehityksen, ja siitä tulostetaan **myyjäraportti** ilman ostajien henkilötietoja.
+- *Tiimi*: vastuuhenkilöittäin avoimet, päivittämättömät ja myöhässä olevat liidit, näytöt, kaupat, vasteaika ja kirjaukset.
+
+Kanava päätellään kampanjatunnisteista (`gclid`, `fbclid`, `utm_*`), muuten henkilön ensimmäisen käynnin lähteestä ja viittaavasta
+sivusta, ja käsin lisätyssä liidissä valitusta lähteestä (`shared/reports.ts`, `classifyChannel`). Näyttö, tarjous ja kauppa
+lasketaan liidin vaiheen muutoksista tapahtumalokissa. Rajapinta: `worker/reports.ts` (`/api/reports/*`), oma taulu vain
+`report_targets` (migraatio `0600_raportit.sql`).
+
 ## Kehitys omalla koneella
 
 ```bash

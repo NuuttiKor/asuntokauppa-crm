@@ -26,6 +26,7 @@ export function CommandPalette({ onClose, onNewIssue, onNewProperty, onNewLead }
       { id: "contacts", label: "Henkilöt", hint: "G E", icon: <LIcon name="people" size={14} />, run: go("/henkilot") },
       { id: "issues", label: "Tehtävät", hint: "G T", icon: <Icon name="issues" size={14} />, run: go("/tehtavat") },
       { id: "props", label: "Kohteet", hint: "G K", icon: <Icon name="building" size={14} />, run: go("/kohteet") },
+      { id: "reports", label: "Raportit", hint: "G R", icon: <Icon name="chart" size={14} />, run: go("/raportit") },
       { id: "activity", label: "Toiminta", icon: <Icon name="activity" size={14} />, run: go("/toiminta") },
       { id: "team", label: "Tiimi", icon: <Icon name="team" size={14} />, run: go("/tiimi") },
     ];
