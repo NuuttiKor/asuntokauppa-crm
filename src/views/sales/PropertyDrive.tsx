@@ -93,7 +93,7 @@ export function PropertyDrive({ propertyId, driveUrl }: { propertyId: number; dr
               </li>
             ))}
           </ul>
-          <p className="muted small">{data.kind === "osake" ? "Asunto-osakkeen" : "Kiinteistön"} asiakirjat. Tiedostot tunnistetaan nimestä, esim. "Isännöitsijäntodistus 2026.pdf".</p>
+          <p className="muted small">{data.kind === "osake" ? "Asunto-osakkeen" : "Kiinteistön"} asiakirjat haetaan ensisijaisesti kohdekansion alikansiosta "asiakirjat". Tiedosto tunnistetaan nimestä (esim. "Isännöitsijäntodistus 2026.pdf") tai asiakirjat-kansion alikansiosta (esim. asiakirjat › PTS).</p>
         </div>
         {docs.length > 0 && (
           <div>
