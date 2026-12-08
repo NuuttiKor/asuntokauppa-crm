@@ -5,14 +5,16 @@ import { Link } from "../router";
 import { Avatar, fmtRelative } from "../components/ui";
 import { useDescribeChange } from "../components/Timeline";
 import type { Activity } from "../../shared/constants";
+import { contractHref, describeContractActivity } from "./contracts";
 
 export function ActivityFeed({ limit = 100 }: { limit?: number }) {
   const { users, userName } = useStore();
   const describe = useDescribeChange();
   const [items, setItems] = useState<Activity[]>([]);
   useEffect(() => { api.get<Activity[]>(`/activity?limit=${limit}`).then(setItems).catch(() => {}); }, [limit]);
-  const href = (a: Activity) => (a.entity_type === "issue" ? `/tehtavat/${a.entity_id}` : a.entity_type === "property" ? `/kohteet/${a.entity_id}` : "/tiimi");
+  const href = (a: Activity) => a.entity_type.startsWith("contract") ? contractHref(a) : (a.entity_type === "issue" ? `/tehtavat/${a.entity_id}` : a.entity_type === "property" ? `/kohteet/${a.entity_id}` : "/tiimi");
   const verb = (a: Activity) => {
+    if (a.entity_type.startsWith("contract")) return describeContractActivity(a);
     if (a.action === "created") return a.entity_type === "issue" ? "loi tehtävän" : "loi kohteen";
     if (a.action === "imported") return "toi kohteen";
     if (a.action === "commented") return "kommentoi";

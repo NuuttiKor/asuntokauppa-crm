@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import type { Context, Next } from "hono";
 import { verifyAccessJwt, nameFromEmail } from "./auth";
 import { ensureMigrated } from "./migrate";
+import contracts from "./contracts";
 import {
   ISSUE_STATUSES,
   PROPERTY_STATUSES,
@@ -406,6 +407,8 @@ app.get("/activity", async (c) => {
         WHEN 'issue' THEN (SELECT title FROM issues WHERE id = a.entity_id)
         WHEN 'property' THEN (SELECT title FROM properties WHERE id = a.entity_id)
         WHEN 'user' THEN (SELECT name FROM users WHERE id = a.entity_id)
+        WHEN 'contract' THEN (SELECT title FROM contracts WHERE id = a.entity_id)
+        WHEN 'contract_template' THEN (SELECT name FROM contract_templates WHERE id = a.entity_id)
       END AS entity_title
     FROM activity_log a`;
   const stmt = type && id
@@ -447,6 +450,9 @@ app.post("/import/properties", async (c) => {
   }
   return c.json({ created, skipped });
 });
+
+// Kauppakirjat (worker/contracts.ts)
+app.route("/contracts", contracts);
 
 app.all("*", (c) => c.json({ error: "Ei löytynyt" }, 404));
 

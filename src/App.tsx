@@ -13,12 +13,14 @@ import { PropertiesView } from "./views/Properties";
 import { PropertyDetail } from "./views/PropertyDetail";
 import { ActivityView } from "./views/Activity";
 import { TeamView } from "./views/Team";
+import { ContractsRoutes } from "./views/contracts";
 import { ROLE_LABELS, type Issue } from "../shared/constants";
 
 const NAV = [
   { to: "/", label: "Etusivu", icon: "home" as const },
   { to: "/tehtavat", label: "Tehtävät", icon: "issues" as const },
   { to: "/kohteet", label: "Kohteet", icon: "building" as const },
+  { to: "/kauppakirjat", label: "Kauppakirjat", icon: "doc" as const, mobile: false },
   { to: "/toiminta", label: "Toiminta", icon: "activity" as const },
   { to: "/tiimi", label: "Tiimi", icon: "team" as const },
 ];
@@ -73,6 +75,7 @@ export function App() {
   else if ((m = match("/tehtavat/:id", path))) content = <IssueDetail id={Number(m.id)} />;
   else if (path === "/kohteet") content = <PropertiesView onNew={() => setNewProperty(true)} />;
   else if ((m = match("/kohteet/:id", path))) content = <PropertyDetail id={Number(m.id)} onNewIssue={openNewIssue} />;
+  else if (path.startsWith("/kauppakirjat")) content = <ContractsRoutes path={path} />;
   else if (path === "/toiminta") content = <ActivityView />;
   else if (path === "/tiimi") content = <TeamView />;
   else content = <div className="splash">Sivua ei löytynyt</div>;
@@ -109,7 +112,7 @@ export function App() {
       </nav>
       <div className="content">{content}</div>
       <nav className="tabbar">
-        {NAV.filter((n) => n.to !== "/tiimi").map((n) => (
+        {NAV.filter((n) => n.to !== "/tiimi" && !("mobile" in n && n.mobile === false)).map((n) => (
           <Link key={n.to} to={n.to} className={`tabbar-item ${active(n.to) ? "tabbar-active" : ""}`}>
             <Icon name={n.icon} size={20} />
             <span>{n.label}</span>

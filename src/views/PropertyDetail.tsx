@@ -6,6 +6,7 @@ import { Timeline } from "../components/Timeline";
 import { Icon } from "../components/icons";
 import { Avatar, EmptyState, fmtDate } from "../components/ui";
 import { IssueList } from "./Issues";
+import { PropertyContracts } from "./contracts";
 import { PROPERTY_STATUSES, PROPERTY_STATUS_LABELS, type Issue, type Property } from "../../shared/constants";
 
 type Field = { key: keyof Property; label: string; type?: "number" | "url"; mode?: "numeric" | "decimal" };
@@ -122,6 +123,7 @@ export function PropertyDetail({ id, onNewIssue }: { id: number; onNewIssue: (d:
             </div>
             <IssueList issues={related} />
           </section>
+          <PropertyContracts propertyId={p.id} />
           <Timeline entityType="property" entityId={p.id} refreshKey={p.updated_at} />
         </main>
         <aside className="detail-side">
