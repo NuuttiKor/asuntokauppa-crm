@@ -5,8 +5,8 @@ export function StatusIcon({ status, size = 14 }: { status: IssueStatus; size?: 
     backlog: "var(--muted)",
     todo: "var(--text-2)",
     in_progress: "#f2c94c",
-    in_review: "#4cb782",
-    done: "#5e6ad2",
+    in_review: "#3aa76d",
+    done: "#0b6b48",
     canceled: "var(--muted)",
   }[status];
   const r = 6;

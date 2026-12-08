@@ -77,7 +77,7 @@ export function App() {
   return (
     <div className="shell">
       <nav className="sidebar">
-        <div className="brand"><img src="/favicon.svg" alt="" width={22} height={22} /> Asuntokauppa CRM</div>
+        <div className="brand"><img src="/img/logo-white.png" alt="Asuntokauppa.com" /><span className="brand-tag">CRM</span></div>
         <button className="search-btn" onClick={() => setPalette(true)}>
           <Icon name="search" size={14} /> Hae… <span className="kbd">⌘K</span>
         </button>

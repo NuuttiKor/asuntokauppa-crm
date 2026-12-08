@@ -3,7 +3,7 @@ import type { PropertyStatus, User } from "../../shared/constants";
 import { PROPERTY_STATUS_LABELS } from "../../shared/constants";
 import { Icon } from "./icons";
 
-const AVATAR_COLORS = ["#5e6ad2", "#26b5ce", "#4cb782", "#f2994a", "#eb5757", "#bb87fc", "#f2c94c"];
+const AVATAR_COLORS = ["#06402b", "#0b6b48", "#26b5ce", "#4cb782", "#f2994a", "#eb5757", "#bb87fc", "#f2c94c"];
 
 export function Avatar({ user, size = 20 }: { user?: User | null; size?: number }) {
   if (!user)
