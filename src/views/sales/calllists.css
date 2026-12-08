@@ -1,0 +1,84 @@
+/* Soittolistat. Etuliite cl- */
+.cl-page { padding-bottom: 96px; }
+.cl-intro { margin: 4px 24px 0; max-width: 900px; line-height: 1.5; }
+.cl-lists { display: grid; grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); gap: 12px; margin: 12px 24px 0; align-items: start; }
+.cl-empty { border: 1px dashed var(--border-strong); border-radius: var(--radius); padding: 20px; display: flex; flex-direction: column; gap: 4px; background: var(--panel); }
+.cl-home { display: flex; flex-direction: column; gap: 8px; }
+
+.cl-card { border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); padding: 12px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.cl-reason-hinnanlasku { border-left: 4px solid #d9572b; }
+.cl-reason-tuleva, .cl-reason-uusi_myynnissa { border-left: 4px solid var(--brand-light); }
+#soittolista .cl-card { border-top: 0; border-right: 0; border-bottom: 0; border-radius: 0; padding: 0 0 0 10px; }
+.cl-card-head { display: flex; gap: 10px; align-items: flex-start; }
+.cl-card-title { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.cl-card-title strong { overflow-wrap: anywhere; }
+.cl-reason { align-self: flex-start; font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: var(--brand-mint); color: var(--brand); }
+.cl-reason-badge-hinnanlasku { background: #fde4dc; color: #a8361b; }
+.cl-due-count { flex: none; min-width: 30px; height: 30px; padding: 0 8px; border-radius: 15px; background: var(--brand); color: #fff; font-size: 14px; font-weight: 700; display: grid; place-items: center; }
+.cl-progress { height: 6px; border-radius: 3px; background: var(--bg-2); overflow: hidden; }
+.cl-progress > span { display: block; height: 100%; background: var(--brand-light); border-radius: 3px; }
+.cl-progress-text { margin-top: -4px; }
+.cl-script-toggle { align-self: flex-start; color: var(--link); }
+.cl-script { margin: 0; padding: 8px 10px 8px 28px; background: var(--brand-mint); border-radius: 8px; color: var(--brand); line-height: 1.5; }
+.cl-fold { align-self: flex-start; }
+.cl-card-foot { border-top: 1px solid var(--border); padding-top: 8px; justify-content: flex-end; }
+
+.cl-items { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.cl-item { border: 1px solid var(--border); border-radius: 10px; padding: 10px; display: flex; flex-direction: column; gap: 6px; background: var(--panel); }
+.cl-item-done { background: var(--bg); }
+.cl-item-done .cl-reasons, .cl-item-done .cl-chips { opacity: .7; }
+.cl-item-head { display: flex; gap: 8px; align-items: center; }
+.cl-rank { flex: none; width: 24px; height: 24px; border-radius: 12px; background: var(--bg-2); color: var(--text-2); font-size: 12px; font-weight: 700; display: grid; place-items: center; }
+.cl-item-who { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.cl-name { font-weight: 700; font-size: 15px; overflow-wrap: anywhere; }
+.cl-prio { flex: none; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; white-space: nowrap; }
+.cl-prio-kuuma { background: #fde4dc; color: #a8361b; }
+.cl-prio-lammin { background: #fdf1e3; color: #8a4b08; }
+.cl-prio-mahdollinen { background: var(--bg-2); color: var(--text-2); }
+.cl-status { flex: none; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; white-space: nowrap; background: var(--bg-2); color: var(--text-2); }
+.cl-status-kiinnostunut { background: var(--brand-mint); color: var(--brand); }
+.cl-status-viesti { background: #e3f1f7; color: #1d6b8a; }
+.cl-chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.cl-chip { font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 999px; background: var(--brand-mint); color: var(--brand); white-space: nowrap; }
+.cl-chip-tarjous, .cl-chip-naytto { background: #fde4dc; color: #a8361b; }
+.cl-chip-aiempi_ostaja { background: #f3e6fa; color: #6b2a8a; }
+.cl-chip-katselu, .cl-chip-suosikki { background: #e3f1f7; color: #1d6b8a; }
+.cl-reasons { margin: 0; padding-left: 16px; font-size: 13px; color: var(--text-2); line-height: 1.45; }
+.cl-prev { color: #8a4b08; }
+.cl-later { color: #1d6b8a; font-weight: 600; }
+
+.cl-call-row { display: flex; gap: 6px; }
+.cl-call { flex: 1; justify-content: center; height: 44px; font-size: 16px; gap: 8px; }
+.cl-sms { height: 44px; gap: 6px; }
+.cl-outcomes { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; }
+.cl-out { min-height: 36px; padding: 4px 6px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); color: var(--text); font-size: 12px; font-weight: 600; cursor: pointer; line-height: 1.2; }
+.cl-out:hover { background: var(--hover); }
+.cl-out:disabled { opacity: .5; cursor: default; }
+.cl-out-yes { border-color: var(--brand-light); background: var(--brand-mint); color: var(--brand); }
+.cl-out-skip { color: var(--muted); }
+
+.cl-modal { display: flex; flex-direction: column; gap: 12px; padding: 16px; max-height: calc(100vh - 140px); overflow: auto; }
+.cl-big { min-height: 40px; padding: 0 18px; }
+
+@media (max-width: 900px) {
+  .cl-lists { grid-template-columns: minmax(0, 1fr); margin: 12px 12px 0; }
+  .cl-intro { margin: 4px 12px 0; }
+}
+@media (max-width: 600px) {
+  .cl-card { padding: 10px; }
+  .cl-intro { display: none; }
+  .cl-outcomes { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .cl-out { min-height: 42px; font-size: 13px; }
+  .cl-out-yes { grid-column: span 2; }
+  .cl-modal { padding: 12px; }
+  .cl-modal .sl-seg-btn { height: 36px; }
+}
+@media (prefers-color-scheme: dark) {
+  .cl-reason-badge-hinnanlasku, .cl-prio-kuuma, .cl-chip-tarjous, .cl-chip-naytto { background: #4a2219; color: #f6b5a3; }
+  .cl-prio-lammin { background: #3a2a14; color: #f3c58a; }
+  .cl-chip-aiempi_ostaja { background: #3a2246; color: #e0b6f2; }
+  .cl-chip-katselu, .cl-chip-suosikki, .cl-status-viesti { background: #17323d; color: #9fd3e8; }
+  .cl-script { background: var(--hover); color: var(--accent); }
+  .cl-prev { color: #f3c58a; }
+  .cl-later { color: #9fd3e8; }
+}
