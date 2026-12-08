@@ -22,26 +22,27 @@ Cloudflare Access (kirjautuminen Google-tunnuksilla), React + Vite (käyttöliit
 ```bash
 npm install
 cp .dev.vars.example .dev.vars        # DEV_USER_EMAIL ohittaa kirjautumisen paikallisesti
-npm run db:migrate:local
 npm run dev                            # http://localhost:5173
 ```
 
 ## Käyttöönotto Cloudflaressa (kerran)
 
-1. **Tietokanta:** `npx wrangler d1 create asuntokauppa-crm` ja kopioi saatu `database_id`
-   tiedostoon `wrangler.jsonc`. Aja sitten `npm run db:migrate:remote`.
-2. **Julkaisu:** Cloudflaren hallinnassa *Workers & Pages → Create → Import a repository*,
-   valitse tämä repo. Build command `npm run build`, deploy command `npx wrangler deploy`.
-   Jokainen `main`-haaraan tuleva muutos julkaistaan automaattisesti.
-3. **Oma osoite:** Workerin asetuksista *Domains & Routes → Add custom domain*, esim. `crm.asuntokauppa.com`.
-4. **Kirjautuminen:** *Zero Trust → Access → Applications → Add → Self-hosted*, osoitteeksi
-   `crm.asuntokauppa.com`. Lisää kirjautumistavaksi Google ja sääntö, joka sallii työntekijöiden
-   sähköpostit. Kopioi sovelluksen **Application Audience (AUD) Tag** ja tiimin osoite
-   (`<tiimi>.cloudflareaccess.com`) muuttujiin `ACCESS_AUD` ja `ACCESS_TEAM_DOMAIN`
-   (Workerin *Settings → Variables*). Jätä polku `/api/ingest/*` Accessin ulkopuolelle
-   (oma Bypass-sovellus), jotta WordPress voi lähettää katselukerrat.
-5. **Integraatiotunniste:** `npx wrangler secret put INGEST_TOKEN` (pitkä satunnainen merkkijono).
-   Sama arvo asetetaan WordPress-lisäosaan.
+Komentoriviä ei tarvita: tietokanta luodaan ensimmäisessä julkaisussa ja taulut päivittyvät automaattisesti.
+
+1. **Julkaisu GitHubista:** *Workers & Pages → Create → Import a repository* → valitse `asuntokauppa-crm`.
+   Build command `npm run build`, deploy command `npx wrangler deploy`. Jokainen `main`-haaraan
+   yhdistetty muutos julkaistaan automaattisesti.
+2. **Oma osoite:** Workerin *Settings → Domains & Routes → Add → Custom domain* → `crm.asuntokauppa.com`.
+3. **Kirjautuminen:** *Zero Trust → Settings → Authentication → Login methods → Add → Google*.
+   Sitten *Zero Trust → Access → Applications → Add → Self-hosted*, osoite `crm.asuntokauppa.com`,
+   sääntö *Allow* + työntekijöiden sähköpostit. Lisää toinen sovellus polulle
+   `crm.asuntokauppa.com/api/ingest` säännöllä *Bypass / Everyone*, jotta WordPress pääsee lähettämään tietoja.
+4. **Asetukset Workeriin:** *Settings → Variables and Secrets*:
+   - `ACCESS_TEAM_DOMAIN` = tiimin osoite, esim. `asuntokauppa.cloudflareaccess.com` (Zero Trust → Settings)
+   - `ACCESS_AUD` = Access-sovelluksen *Application Audience (AUD) Tag*
+   - `INGEST_TOKEN` (tyyppi *Secret*) = pitkä satunnainen merkkijono, sama arvo myöhemmin WordPressiin
+5. **Ensimmäinen kirjautuminen:** avaa `crm.asuntokauppa.com`. Ensimmäinen kirjautuja saa ylläpitäjän oikeudet.
+   Kun muut kirjautuvat, aseta heidän roolinsa Tiimi-sivulla.
 
 ## Katselukertojen lähettäminen
 

@@ -11,16 +11,10 @@
     {
       "binding": "DB",
       "database_name": "asuntokauppa-crm",
-      "database_id": "REPLACE_WITH_D1_DATABASE_ID",
       "migrations_dir": "migrations"
     }
   ],
-  "vars": {
-    // Cloudflare Access -tiimin osoite, esim. "asuntokauppa.cloudflareaccess.com"
-    "ACCESS_TEAM_DOMAIN": "",
-    // Cloudflare Access -sovelluksen Application Audience (AUD) -tagi
-    "ACCESS_AUD": ""
-  }
-  // Salaisuudet (wrangler secret put):
-  //   INGEST_TOKEN  – WordPress-lisäosa käyttää tätä katselukertojen ja liidien lähettämiseen
+  // ACCESS_TEAM_DOMAIN, ACCESS_AUD ja INGEST_TOKEN asetetaan Cloudflaren hallinnassa
+  // (Worker → Settings → Variables and Secrets). keep_vars estää julkaisua pyyhkimästä niitä.
+  "keep_vars": true
 }

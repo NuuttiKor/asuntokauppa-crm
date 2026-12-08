@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import type { Context, Next } from "hono";
 import { verifyAccessJwt, nameFromEmail } from "./auth";
+import { ensureMigrated } from "./migrate";
 import {
   ISSUE_STATUSES,
   PROPERTY_STATUSES,
@@ -33,6 +34,11 @@ app.onError((err, c) => {
   if (err instanceof HttpError) return c.json({ error: err.message }, err.status as 400);
   console.error(err);
   return c.json({ error: "Palvelinvirhe" }, 500);
+});
+
+app.use("*", async (c, next) => {
+  await ensureMigrated(c.env.DB);
+  await next();
 });
 
 // ---------------------------------------------------------------------------
