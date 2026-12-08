@@ -2,7 +2,7 @@
 // toteuttavat nämä. Koukut eivät saa kaataa pyyntöä: virheet kirjataan ja niellään.
 // Kutsu c.executionCtx.waitUntil(...)-kääreen kanssa, jotta vastaus ei odota ulkoisia palveluja.
 
-import { acContactSaved, acLeadCreated, acLeadStageChanged } from "./activecampaign";
+import { acContactSaved, acDealBuyers, acLeadCreated, acLeadStageChanged } from "./activecampaign";
 
 export interface HookEnv {
   DB: D1Database;
@@ -28,4 +28,9 @@ export async function onLeadCreated(env: HookEnv, leadId: number): Promise<void>
 
 export async function onLeadStageChanged(env: HookEnv, leadId: number, from: string, to: string): Promise<void> {
   await safe(() => acLeadStageChanged(env, leadId, from, to));
+}
+
+/** Toteutunut tai sovittu kauppa: ostajat ja kaupan tägit integraatioihin. */
+export async function onDealBuyers(env: HookEnv, contactIds: number[], tags: string[]): Promise<void> {
+  await safe(() => acDealBuyers(env, contactIds, tags));
 }

@@ -9,14 +9,14 @@ import { EmptyState, Modal, fmtDate, fmtEur } from "../../components/ui";
 import { bumpLeads, useApiData } from "../../leadsStore";
 import { LIcon, fmtPhone } from "../leads/common";
 import { parseCsv, readCsvFile } from "../integrations/csv";
-import { DEAL_IMPORT_FIELDS, PROPERTY_TYPE_OPTIONS, type BuyerRow, type BuyersData } from "../../../shared/sales";
-import { DealModal, todayIso } from "./common";
+import { DEAL_IMPORT_FIELDS, DEAL_TAG_PRESETS, PROPERTY_TYPE_OPTIONS, type BuyerRow, type BuyersData } from "../../../shared/sales";
+import { DealModal, TagList, todayIso } from "./common";
 
 type Filters = {
-  from: string; to: string; types: string[]; rooms: string; areas: string; price_min: string; price_max: string;
+  from: string; to: string; types: string[]; tags: string[]; rooms: string; areas: string; price_min: string; price_max: string;
   size_min: string; size_max: string; owner: string; marketing: boolean; repeat: boolean; q: string;
 };
-const EMPTY: Filters = { from: "", to: "", types: [], rooms: "", areas: "", price_min: "", price_max: "", size_min: "", size_max: "", owner: "", marketing: false, repeat: false, q: "" };
+const EMPTY: Filters = { from: "", to: "", types: [], tags: [], rooms: "", areas: "", price_min: "", price_max: "", size_min: "", size_max: "", owner: "", marketing: false, repeat: false, q: "" };
 
 const monthsAgo = (n: number) => { const d = new Date(); d.setMonth(d.getMonth() - n); return d.toISOString().slice(0, 10); };
 const PRESETS = [
@@ -33,7 +33,8 @@ function readUrl(): Filters {
   if (![...p.keys()].length) return { ...EMPTY, from: monthsAgo(6) };
   return {
     ...EMPTY,
-    from: p.get("from") ?? "", to: p.get("to") ?? "", types: (p.get("types") ?? "").split(",").filter(Boolean), rooms: p.get("rooms") ?? "",
+    from: p.get("from") ?? "", to: p.get("to") ?? "", types: (p.get("types") ?? "").split(",").filter(Boolean),
+    tags: (p.get("tags") ?? "").split(",").filter(Boolean), rooms: p.get("rooms") ?? "",
     areas: p.get("areas") ?? "", price_min: p.get("price_min") ?? "", price_max: p.get("price_max") ?? "",
     size_min: p.get("size_min") ?? "", size_max: p.get("size_max") ?? "", owner: p.get("owner") ?? "",
     marketing: p.get("marketing") === "1", repeat: p.get("repeat") === "1", q: p.get("q") ?? "",
@@ -43,7 +44,7 @@ function readUrl(): Filters {
 function toQuery(f: Filters, forApi = false) {
   const p = new URLSearchParams();
   const put = (k: string, v: string) => v && p.set(k, v);
-  put("from", f.from); put("to", f.to); put("types", f.types.join(","));
+  put("from", f.from); put("to", f.to); put("types", f.types.join(",")); put("tags", f.tags.join(","));
   if (forApi && f.rooms) { if (f.rooms === "5+") p.set("rooms_min", "5"); else { p.set("rooms_min", f.rooms); p.set("rooms_max", f.rooms); } }
   else put("rooms", f.rooms);
   put("areas", f.areas); put("price_min", f.price_min.replace(/\s/g, "")); put("price_max", f.price_max.replace(/\s/g, ""));
@@ -66,9 +67,10 @@ function describe(r: BuyerRow) {
 }
 
 function toCsv(rows: BuyerRow[], userName: (id: number | null) => string) {
-  const head = ["Kauppapäivä", "Ostaja", "Sähköposti", "Puhelin", "Markkinointilupa", "Kohde", "Osoite", "Postinumero", "Kaupunki", "Kaupunginosa", "Talotyyppi", "Huoneita", "Pinta-ala m²", "Velaton hinta €", "€/m²", "Myyntiaika pv", "Myyjä"];
+  const head = ["Kauppapäivä", "Ostajat", "Sähköpostit", "Puhelimet", "Markkinointilupa", "Käyttötarkoitus", "Kohde", "Osoite", "Postinumero", "Kaupunki", "Kaupunginosa", "Talotyyppi", "Huoneita", "Pinta-ala m²", "Velaton hinta €", "€/m²", "Myyntiaika pv", "Myyjä"];
   const esc = (v: unknown) => { const s = v == null ? "" : String(v); return /[;"\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
-  const lines = rows.map((r) => [fmtDate(r.closing_date), r.buyer_name, r.buyer_email, fmtPhone(r.buyer_phone), r.buyer_marketing_ok ? "kyllä" : "ei",
+  const lines = rows.map((r) => [fmtDate(r.closing_date), r.buyers.map((b) => b.name).filter(Boolean).join(", "), r.buyers.map((b) => b.email).filter(Boolean).join(", "),
+    r.buyers.map((b) => fmtPhone(b.phone)).filter(Boolean).join(", "), r.buyers.some((b) => b.marketing_ok) ? "kyllä" : "ei", r.tags.join(", "),
     r.title, r.address, r.postal_code, r.city, r.district, r.property_type, r.rooms_n, r.size_m2?.toString().replace(".", ","), r.price_eff, r.price_m2, r.days_on_market,
     r.owner_id ? userName(r.owner_id) : ""].map(esc).join(";"));
   return "﻿" + [head.join(";"), ...lines].join("\r\n");
@@ -104,7 +106,8 @@ export function BuyersTab() {
     for (const r of rows) { const k = r.closing_date.slice(0, 7); m.set(k, [...(m.get(k) ?? []), r]); }
     return [...m.entries()];
   }, [rows]);
-  const okEmails = [...new Set(rows.filter((r) => r.buyer_marketing_ok && r.buyer_email).map((r) => r.buyer_email!))];
+  const okEmails = [...new Set(rows.flatMap((r) => r.buyers.filter((b) => b.marketing_ok && b.email).map((b) => b.email!)))];
+  const tagOptions = useMemo(() => [...new Set([...DEAL_TAG_PRESETS, ...(data?.tags ?? []).map((t) => t.tag), ...f.tags])], [data?.tags, f.tags]);
   const active = JSON.stringify({ ...f, from: "" }) !== JSON.stringify({ ...EMPTY });
 
   const copy = async () => {
@@ -139,6 +142,15 @@ export function BuyersTab() {
           </div>
         </div>
         <div className="sl-filter-row">
+          <span className="sl-filter-label">Käyttötarkoitus</span>
+          <div className="sl-seg sl-seg-wrap sl-seg-tags">
+            {tagOptions.map((t) => (
+              <button key={t} className={`sl-seg-btn ${f.tags.includes(t) ? "sl-seg-on" : ""}`}
+                onClick={() => set("tags", f.tags.includes(t) ? f.tags.filter((x) => x !== t) : [...f.tags, t])}>{t}</button>
+            ))}
+          </div>
+        </div>
+        <div className="sl-filter-row">
           <span className="sl-filter-label">Huoneita</span>
           <div className="sl-seg">
             <button className={`sl-seg-btn ${!f.rooms ? "sl-seg-on" : ""}`} onClick={() => set("rooms", "")}>Kaikki</button>
@@ -169,7 +181,7 @@ export function BuyersTab() {
           </div>
         )}
         <div className="sl-filter-row">
-          <input className="sl-filter-input" value={f.q} onChange={(e) => set("q", e.target.value)} placeholder="Hae ostajan nimellä tai osoitteella" />
+          <input className="sl-filter-input" value={f.q} onChange={(e) => set("q", e.target.value)} placeholder="Hae ostajan nimellä, numerolla, osoitteella tai tägillä" />
           <label className="check"><input type="checkbox" checked={f.marketing} onChange={(e) => set("marketing", e.target.checked)} />Vain markkinointiluvan antaneet</label>
           <button className="link-btn small" onClick={() => setMore(!more)}>{more ? "Vähemmän rajauksia" : "Lisää rajauksia"}</button>
           {active && <button className="link-btn small" onClick={() => setF({ ...EMPTY, from: f.from, to: f.to })}>Tyhjennä rajaukset</button>}
@@ -210,9 +222,15 @@ export function BuyersTab() {
                   <span className="sl-tl-dot" aria-hidden />
                   <div className="sl-tl-body">
                     <div className="sl-tl-top">
-                      {r.buyer_id ? <Link to={`/henkilot/${r.buyer_id}`} className="sl-link"><strong>{r.buyer_name || r.buyer_email || fmtPhone(r.buyer_phone)}</strong></Link> : <span className="muted">Ostaja ei tiedossa</span>}
-                      {r.buyer_marketing_ok ? <span className="sl-ok-pill" title="Markkinointilupa">Lupa</span> : null}
-                      {r.buyer_purchases > 1 && <span className="sl-badge sl-deal-ennuste">{r.buyer_purchases} ostosta</span>}
+                      {r.buyers.length ? r.buyers.map((b, i) => (
+                        <span key={b.id} className="sl-tl-buyer">
+                          {i > 0 && <span className="muted">ja</span>}
+                          <Link to={`/henkilot/${b.id}`} className="sl-link"><strong>{b.name || b.email || fmtPhone(b.phone)}</strong></Link>
+                          {b.marketing_ok ? <span className="sl-ok-pill" title="Markkinointilupa">Lupa</span> : null}
+                          {b.purchases > 1 && <span className="sl-badge sl-deal-ennuste">{b.purchases} ostosta</span>}
+                        </span>
+                      )) : <span className="muted">Ostaja ei tiedossa</span>}
+                      <TagList tags={r.tags} />
                       <span className="sl-tl-price">{fmtEur(r.price_eff)}</span>
                     </div>
                     <div className="sl-tl-prop">
@@ -244,16 +262,19 @@ const normH = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g
 function guessMapping(headers: string[]): Record<string, number> {
   const out: Record<string, number> = {};
   const used = new Set<number>();
-  for (const fld of DEAL_IMPORT_FIELDS) {
-    const g = fld.guesses.map(normH);
-    let idx = headers.findIndex((h, i) => !used.has(i) && g.includes(normH(h)));
-    if (idx < 0) idx = headers.findIndex((h, i) => !used.has(i) && g.some((x) => x.length > 3 && normH(h).includes(x)));
-    if (idx >= 0) { out[fld.key] = idx; used.add(idx); }
+  // Ensin täsmälliset otsikot kaikille kentille, sitten osittaiset osumat (esim. "Sähköposti 2" ei vie ensimmäisen ostajan saraketta).
+  for (const exact of [true, false]) {
+    for (const fld of DEAL_IMPORT_FIELDS) {
+      if (fld.key in out) continue;
+      const g = fld.guesses.map(normH);
+      const idx = headers.findIndex((h, i) => !used.has(i) && (exact ? g.includes(normH(h)) : g.some((x) => x.length > 3 && normH(h).includes(x))));
+      if (idx >= 0) { out[fld.key] = idx; used.add(idx); }
+    }
   }
   return out;
 }
 
-const TEMPLATE = "Kauppapäivä;Kohde;Osoite;Postinumero;Kaupunki;Kaupunginosa;Talotyyppi;Huoneita;Pinta-ala m²;Velaton hinta €;Pyyntihinta €;Palkkio €;Ostajan nimi;Ostajan sähköposti;Ostajan puhelin;Markkinointilupa\r\n15.3.2025;Kaksio, Kallio;Fleminginkatu 5 A 3;00530;Helsinki;Kallio;kerrostalo;2;52,5;312000;319000;9000;Matti Meikäläinen;matti@example.com;040 123 4567;kyllä\r\n";
+const TEMPLATE = "Kauppapäivä;Kohde;Osoite;Postinumero;Kaupunki;Kaupunginosa;Talotyyppi;Huoneita;Pinta-ala m²;Velaton hinta €;Pyyntihinta €;Palkkio €;Ostajan nimi;Ostajan sähköposti;Ostajan puhelin;Toinen ostaja;Ostaja 2 sähköposti;Ostaja 2 puhelin;Käyttötarkoitus;Markkinointilupa\r\n15.3.2025;Kaksio, Kallio;Fleminginkatu 5 A 3;00530;Helsinki;Kallio;kerrostalo;2;52,5;312000;319000;9000;Matti Meikäläinen;matti@example.com;040 123 4567;Maija Meikäläinen;maija@example.com;040 765 4321;Omaan käyttöön;kyllä\r\n";
 
 type ImportResult = { created: number; skipped: number; linked: number; buyers_created: number; errors: { row: number; error: string }[] };
 

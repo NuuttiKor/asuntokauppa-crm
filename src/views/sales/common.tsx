@@ -8,8 +8,8 @@ import { bumpLeads } from "../../leadsStore";
 import { fmtPhone } from "../leads/common";
 import {
   DEAL_STATUSES, DEAL_STATUS_HINTS, DEAL_STATUS_LABELS, INTERESTS, INTEREST_LABELS, OFFER_STATUSES, OFFER_STATUS_LABELS,
-  PROPERTY_TYPE_OPTIONS, SHOWING_KINDS, SHOWING_KIND_LABELS, SHOWING_STATUS_LABELS, dealCommission,
-  type Attendee, type Deal, type DealStatus, type Interest, type Offer, type OfferStatus, type Showing, type ShowingKind,
+  DEAL_TAG_PRESETS, PROPERTY_TYPE_OPTIONS, SHOWING_KINDS, SHOWING_KIND_LABELS, SHOWING_STATUS_LABELS, dealCommission,
+  type Attendee, type Deal, type DealBuyer, type DealStatus, type Interest, type Offer, type OfferStatus, type Showing, type ShowingKind,
 } from "../../../shared/sales";
 import "./sales.css";
 
@@ -327,7 +327,98 @@ export function OfferModal({ offer, propertyId, leadId, contactId, onClose, onSa
 // Kauppa
 // ---------------------------------------------------------------------------
 
-type Prefill = { contract_id: number; contract_title: string; property_id: number | null; price: number | null; debt_free_price: number | null; closing_date: string | null; buyer_contact_id: number | null; lead_id: number | null; buyer_names: string[] };
+type Prefill = {
+  contract_id: number; contract_title: string; property_id: number | null; price: number | null; debt_free_price: number | null; closing_date: string | null;
+  buyer_contact_id: number | null; lead_id: number | null; buyer_names: string[];
+  buyers?: { contact_id: number | null; name: string | null; email: string | null; phone: string | null }[];
+};
+
+// ---------------------------------------------------------------------------
+// Kaupan ostajat ja käyttötarkoitus
+// ---------------------------------------------------------------------------
+
+/** Kaupan ostaja lomakkeella: CRM-henkilö (id) tai uusi, joka tunnistetaan tallennettaessa sähköpostilla tai puhelimella. */
+export type BuyerDraft = { id?: number; name: string; email: string; phone: string; marketing_ok: boolean };
+const draftKey = (b: BuyerDraft) => b.id ? `id${b.id}` : `${b.email.trim().toLowerCase()}|${b.phone.replace(/\D/g, "")}|${b.name.trim().toLowerCase()}`;
+const toDraft = (b: DealBuyer | ContactHit): BuyerDraft => ({ id: b.id, name: b.name ?? "", email: b.email ?? "", phone: b.phone ?? "", marketing_ok: !!b.marketing_ok });
+
+export function BuyersEditor({ value, onChange }: { value: BuyerDraft[]; onChange: (v: BuyerDraft[]) => void }) {
+  const [adding, setAdding] = useState(value.length === 0);
+  const [n, setN] = useState({ name: "", phone: "", email: "", marketing_ok: false });
+  const push = (b: BuyerDraft) => {
+    if (!value.some((x) => draftKey(x) === draftKey(b) || (b.id && x.id === b.id))) onChange([...value, b]);
+    setN({ name: "", phone: "", email: "", marketing_ok: false });
+    setAdding(false);
+  };
+  const addNew = () => {
+    if (!n.name.trim() && !n.email.trim() && !n.phone.trim()) return;
+    push({ ...n });
+  };
+  return (
+    <div className="sl-field sl-field-wide"><span>Ostajat</span>
+      {value.length > 0 && (
+        <ul className="sl-buyers">
+          {value.map((b, i) => (
+            <li key={draftKey(b) + i}>
+              <div>
+                <strong>{b.name || b.email || fmtPhone(b.phone) || "Nimetön"}</strong>
+                <span className="muted small">{[fmtPhone(b.phone), b.email].filter(Boolean).join(" · ")}{b.id ? "" : " · uusi henkilö"}</span>
+              </div>
+              {b.marketing_ok && <span className="sl-ok-pill">Lupa</span>}
+              <button type="button" className="link-btn" onClick={() => onChange(value.filter((_, j) => j !== i))} aria-label="Poista ostaja">Poista</button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {adding ? (
+        <div className="sl-buyer-add">
+          <ContactPicker onPick={(h) => push(toDraft(h))} placeholder="Hae ostaja CRM:stä nimellä, puhelimella tai sähköpostilla" />
+          <p className="muted small">Tai kirjaa uusi ostaja. Jos sähköposti tai puhelin on jo CRM:ssä, kauppa liitetään siihen henkilöön.</p>
+          <div className="sl-grid">
+            <input value={n.name} onChange={(e) => setN({ ...n, name: e.target.value })} placeholder="Nimi" aria-label="Ostajan nimi" />
+            <input type="tel" value={n.phone} onChange={(e) => setN({ ...n, phone: e.target.value })} placeholder="Puhelin" aria-label="Ostajan puhelin" />
+            <input type="email" className="sl-field-wide" value={n.email} onChange={(e) => setN({ ...n, email: e.target.value })} placeholder="Sähköposti" aria-label="Ostajan sähköposti" />
+          </div>
+          <label className="check"><input type="checkbox" checked={n.marketing_ok} onChange={(e) => setN({ ...n, marketing_ok: e.target.checked })} />Ostaja on antanut markkinointiluvan</label>
+          <div className="sl-buyer-add-actions">
+            <button type="button" className="btn" disabled={!n.name.trim() && !n.email.trim() && !n.phone.trim()} onClick={addNew}>Lisää ostaja</button>
+            {value.length > 0 && <button type="button" className="link-btn" onClick={() => setAdding(false)}>Peruuta</button>}
+          </div>
+        </div>
+      ) : <button type="button" className="link-btn sl-buyer-more" onClick={() => setAdding(true)}>+ Lisää ostaja</button>}
+    </div>
+  );
+}
+
+export function TagPicker({ value, onChange }: { value: string[]; onChange: (v: string[]) => void }) {
+  const [extra, setExtra] = useState("");
+  const [known, setKnown] = useState<string[]>([]);
+  useEffect(() => { api.get<{ tag: string }[]>("/sales/deal-tags").then((r) => setKnown(r.map((x) => x.tag))).catch(() => {}); }, []);
+  const has = (t: string) => value.some((v) => v.toLowerCase() === t.toLowerCase());
+  const toggle = (t: string) => onChange(has(t) ? value.filter((v) => v.toLowerCase() !== t.toLowerCase()) : [...value, t]);
+  const custom = [...new Set([...known, ...value])].filter((t) => !DEAL_TAG_PRESETS.some((p) => p.toLowerCase() === t.toLowerCase()));
+  const add = () => { const t = extra.trim().slice(0, 40); if (t && !has(t)) onChange([...value, t]); setExtra(""); };
+  return (
+    <div className="sl-field sl-field-wide"><span>Käyttötarkoitus ja tägit</span>
+      <div className="sl-seg sl-seg-wrap sl-seg-tags">
+        {[...DEAL_TAG_PRESETS, ...custom].map((t) => (
+          <button type="button" key={t} className={`sl-seg-btn ${has(t) ? "sl-seg-on" : ""}`} aria-pressed={has(t)} onClick={() => toggle(t)}>{t}</button>
+        ))}
+      </div>
+      <div className="sl-tag-add">
+        <input value={extra} onChange={(e) => setExtra(e.target.value)} placeholder="Oma tägi, esim. Ensiasunto"
+          onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); add(); } }} aria-label="Uusi tägi" />
+        <button type="button" className="btn" disabled={!extra.trim()} onClick={add}>Lisää</button>
+      </div>
+      <p className="muted small">Tägit näkyvät ostajan sivulla ja menevät ActiveCampaigniin, kun kauppa on sovittu tai toteutunut.</p>
+    </div>
+  );
+}
+
+export function TagList({ tags }: { tags: string[] }) {
+  if (!tags.length) return null;
+  return <>{tags.map((t) => <span key={t} className="sl-tag-pill">{t}</span>)}</>;
+}
 type ContractRow = { id: number; title: string; status: string; property_id: number | null };
 
 export function DealModal({ deal, defaults, onClose, onSaved }: {
@@ -356,9 +447,11 @@ export function DealModal({ deal, defaults, onClose, onSaved }: {
     notes: init.notes ?? "",
     title: init.title ?? "", address: init.address ?? "", city: init.city ?? "", district: init.district ?? "",
     property_type: init.property_type ?? "", room_count: init.room_count ?? "", size_m2: init.size_m2 == null ? "" : String(init.size_m2).replace(".", ","),
-    buyer_name: "", buyer_email: "", buyer_phone: "", buyer_marketing_ok: false,
   });
-  const [buyer, setBuyer] = useState<ContactHit | null>(null);
+  const [buyers, setBuyers] = useState<BuyerDraft[]>(() =>
+    init.buyers?.length ? init.buyers.map(toDraft)
+      : init.buyer_contact_id ? [{ id: init.buyer_contact_id, name: init.buyer_name ?? "", email: "", phone: "", marketing_ok: false }] : []);
+  const [tags, setTags] = useState<string[]>(init.tags ?? []);
   const [defPct, setDefPct] = useState<number | null>(null);
   const [contracts, setContracts] = useState<ContractRow[]>([]);
   const [saving, setSaving] = useState(false);
@@ -375,6 +468,14 @@ export function DealModal({ deal, defaults, onClose, onSaved }: {
     try {
       const p = await api.get<Prefill>(`/sales/contract-prefill/${id}`);
       setBuyerNames(p.buyer_names);
+      if (p.buyers?.length) setBuyers((cur) => {
+        const next = [...cur];
+        for (const b of p.buyers!) {
+          const d: BuyerDraft = { id: b.contact_id ?? undefined, name: b.name ?? "", email: b.email ?? "", phone: b.phone ?? "", marketing_ok: false };
+          if (!next.some((x) => (d.id && x.id === d.id) || draftKey(x) === draftKey(d))) next.push(d);
+        }
+        return next;
+      });
       setF((x) => ({
         ...x, contract_id: id,
         property_id: x.property_id || (p.property_id ? String(p.property_id) : ""),
@@ -411,13 +512,12 @@ export function DealModal({ deal, defaults, onClose, onSaved }: {
       Object.assign(body, { title: f.title || f.address, address: f.address, city: f.city, district: f.district, property_type: f.property_type,
         room_count: f.room_count, size_m2: f.size_m2 ? Number(f.size_m2.replace(",", ".")) : null });
     }
+    body.tags = tags;
+    body.buyers = buyers.map((b) => b.id ? { contact_id: b.id } : { name: b.name, email: b.email, phone: b.phone, marketing_ok: b.marketing_ok });
     if (!deal) {
       body.lead_id = f.lead_id;
-      body.buyer_contact_id = buyer?.id ?? f.buyer_contact_id;
-      if (!body.buyer_contact_id && (f.buyer_name || f.buyer_email || f.buyer_phone))
-        Object.assign(body, { buyer_name: f.buyer_name, buyer_email: f.buyer_email, buyer_phone: f.buyer_phone, buyer_marketing_ok: f.buyer_marketing_ok });
       if (defaults?.offer_id) body.offer_id = defaults.offer_id;
-    } else if (!deal.buyer_contact_id && buyer) body.buyer_contact_id = buyer.id;
+    }
     if (!f.listed_date && !deal) delete body.listed_date;
     if (!f.listing_price && !deal) delete body.listing_price;
     if (Object.values(body).some((v) => typeof v === "number" && Number.isNaN(v))) { setSaving(false); return err(new Error("Tarkista euromäärät")); }
@@ -477,26 +577,10 @@ export function DealModal({ deal, defaults, onClose, onSaved }: {
             <Field label="Pinta-ala m²"><input inputMode="decimal" value={f.size_m2} onChange={set("size_m2")} /></Field>
             <datalist id="sl-types">{PROPERTY_TYPE_OPTIONS.map((t) => <option key={t} value={t} />)}</datalist>
           </>}
-          {!f.buyer_contact_id && !deal?.buyer_contact_id && (
-            <div className="sl-field sl-field-wide"><span>Ostaja</span>
-              {buyer ? (
-                <div className="sl-picked"><strong>{buyer.name || buyer.email || fmtPhone(buyer.phone)}</strong>
-                  <button type="button" className="link-btn" onClick={() => setBuyer(null)}>Vaihda</button></div>
-              ) : <>
-                <ContactPicker onPick={setBuyer} placeholder="Hae ostaja CRM:stä tai kirjoita uusi alle" />
-                {!deal && <div className="sl-grid">
-                  <input value={f.buyer_name} onChange={set("buyer_name")} placeholder="Uuden ostajan nimi" aria-label="Ostajan nimi" />
-                  <input type="tel" value={f.buyer_phone} onChange={set("buyer_phone")} placeholder="Puhelin" aria-label="Ostajan puhelin" />
-                  <input type="email" className="sl-field-wide" value={f.buyer_email} onChange={set("buyer_email")} placeholder="Sähköposti" aria-label="Ostajan sähköposti" />
-                </div>}
-                {!deal && (f.buyer_name || f.buyer_email || f.buyer_phone) && (
-                  <label className="check"><input type="checkbox" checked={f.buyer_marketing_ok} onChange={(e) => setF({ ...f, buyer_marketing_ok: e.target.checked })} />Ostaja on antanut markkinointiluvan</label>
-                )}
-              </>}
-            </div>
-          )}
-          <Field label="Velaton hinta €"><input inputMode="numeric" value={f.debt_free_price} onChange={set("debt_free_price")} placeholder="toteutunut" /></Field>
-          <Field label="Kauppahinta €"><input inputMode="numeric" value={f.price} onChange={set("price")} placeholder="velaton − yhtiölaina" /></Field>
+          <BuyersEditor value={buyers} onChange={setBuyers} />
+          <TagPicker value={tags} onChange={setTags} />
+          <Field label="Velaton hinta €"><input inputMode="numeric" value={f.debt_free_price} onChange={set("debt_free_price")} placeholder="esim. 245 000" /></Field>
+          <Field label="Kauppahinta €"><input inputMode="numeric" value={f.price} onChange={set("price")} placeholder="velaton miinus yhtiölaina" /></Field>
           <Field label="Pyyntihinta €"><input inputMode="numeric" value={f.listing_price} onChange={set("listing_price")} /></Field>
           <Field label="Markkinoille"><input type="date" value={f.listed_date} onChange={set("listed_date")} title="Jätä tyhjäksi, niin päivä haetaan markkinoinnista" /></Field>
           {open
@@ -564,10 +648,11 @@ export function DealRow({ d, onOpen, showProperty = true }: { d: Deal; onOpen: (
     <button className="sl-row" onClick={onOpen}>
       <div className="sl-row-main">
         <strong className="sl-num">{fmtEur(d.debt_free_price ?? d.price)}</strong>
-        <span className="sl-row-who">{showProperty ? d.property_title ?? "Ei kohdetta" : d.buyer_name ?? ""}</span>
+        <span className="sl-row-who">{showProperty ? d.property_title ?? "Ei kohdetta" : (d.buyers?.length ? d.buyers.map((b) => b.name || b.email).join(", ") : d.buyer_name ?? "")}</span>
       </div>
       <div className="sl-row-meta">
         <DealBadge status={d.status} />
+        <TagList tags={d.tags ?? []} />
         <span className="muted small">
           {d.status === "toteutunut" ? fmtDate(d.closing_date) : d.expected_date ? `arvio ${fmtDate(d.expected_date)} · ${d.probability} %` : `${d.probability} %`}
           {c != null ? ` · palkkio ${fmtEur(c)}` : ""}{d.days_on_market != null && d.status === "toteutunut" ? ` · ${d.days_on_market} pv` : ""}
