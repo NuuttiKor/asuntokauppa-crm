@@ -10,6 +10,7 @@ import { reports } from "./reports";
 import sales from "./sales";
 import { mdata, mdataIngest } from "./mdata/routes";
 import { maybeBackgroundSync, runScheduled } from "./mdata/cron";
+import { digests, maybeRunDigests } from "./digests";
 import { propertySyncIngest, notifySite, affectsSite, isNative, parseCrmFields } from "./propertySync";
 import { SYNC_COLUMNS, crmSiteRef } from "../shared/propertySync";
 import {
@@ -26,6 +27,10 @@ type Env = {
   DEV_USER_EMAIL?: string;
   INGEST_TOKEN?: string;
   WP_SITE_URL?: string;
+  GOOGLE_SERVICE_ACCOUNT_JSON?: string;
+  RESEND_API_KEY?: string;
+  RESEND_FROM?: string;
+  CRM_URL?: string;
 };
 type Vars = { user: User };
 type C = Context<{ Bindings: Env; Variables: Vars }>;
@@ -49,6 +54,12 @@ app.onError((err, c) => {
 
 app.use("*", async (c, next) => {
   await ensureMigrated(c.env.DB);
+  // Aamukoosteet ja myyjäraportit lähetetään taustalla, kun ne erääntyvät (ks. worker/digests/index.ts).
+  try {
+    maybeRunDigests(c.env, c.executionCtx, new URL(c.req.url).origin);
+  } catch (e) {
+    console.error("Koosteiden tarkistus epäonnistui", e);
+  }
   await next();
 });
 
@@ -516,6 +527,7 @@ app.route("/sales", sales);
 
 app.route("/reports", reports);
 app.route("/mdata", mdata);
+app.route("/digests", digests);
 
 app.all("*", (c) => c.json({ error: "Ei löytynyt" }, 404));
 
