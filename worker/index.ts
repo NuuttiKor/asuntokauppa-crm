@@ -14,6 +14,8 @@ import ideas from "./ideas";
 import { mdata, mdataIngest } from "./mdata/routes";
 import { maybeBackgroundSync, runScheduled } from "./mdata/cron";
 import { digests, maybeRunDigests } from "./digests";
+import { adSignals } from "./adSignals/routes";
+import { maybeSignalsSync } from "./adSignals/run";
 import { propertySyncIngest, notifySite, affectsSite, isNative, parseCrmFields } from "./propertySync";
 import { SYNC_COLUMNS, crmSiteRef } from "../shared/propertySync";
 import {
@@ -224,6 +226,8 @@ async function updateRow(c: C, table: "issues" | "properties" | "users", id: num
 // Mainosalustojen ja ActiveCampaignin luvut haetaan taustalla enintään 3 tunnin välein (ks. worker/mdata/cron.ts).
 app.use("*", async (c, next) => {
   await maybeBackgroundSync(c.env, c.executionCtx);
+  // CRM:n tapahtumat ja yleisöt mainosalustoille, vain jos ylläpitäjä on kytkenyt lähetyksen päälle (worker/adSignals)
+  await maybeSignalsSync(c.env, c.executionCtx);
   return next();
 });
 
@@ -577,6 +581,8 @@ app.route("/ideas", ideas);
 app.route("/reports", reports);
 app.route("/mdata", mdata);
 app.route("/digests", digests);
+// Konversiot ja yleisöt Google Adsiin ja Metaan, ks. worker/adSignals/routes.ts
+app.route("/ad-signals", adSignals);
 
 app.all("*", (c) => c.json({ error: "Ei löytynyt" }, 404));
 
