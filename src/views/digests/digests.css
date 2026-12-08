@@ -1,0 +1,58 @@
+/* Sähköpostikoosteet. Kaikki luokat alkavat dg-, jotta ne eivät törmää muihin näkymiin. */
+.dg-preview { width: 100%; height: min(70vh, 720px); border: 0; display: block; background: #f4f6f5; }
+.dg-preview-head { padding: 10px 14px; border-bottom: 1px solid var(--border); font-size: 13px; color: var(--text-2); display: flex; flex-direction: column; gap: 2px; overflow-wrap: anywhere; }
+.dg-preview-head strong { color: var(--text); }
+.dg-modal-wide .modal { width: min(720px, calc(100vw - 24px)); }
+
+.dg-box { display: flex; flex-direction: column; gap: 10px; padding: 14px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); }
+.dg-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.dg-row-between { justify-content: space-between; }
+.dg-muted { color: var(--muted); font-size: 12px; line-height: 1.5; }
+.dg-text { font-size: 13px; line-height: 1.55; color: var(--text-2); margin: 0; }
+.dg-warn { font-size: 12px; line-height: 1.5; padding: 8px 10px; border-radius: 8px; background: color-mix(in srgb, #f2994a 12%, transparent); color: #a85a14; }
+@media (prefers-color-scheme: dark) { .dg-warn { color: #f2b56b; } }
+.dg-error { font-size: 12px; color: var(--danger); overflow-wrap: anywhere; }
+
+.dg-switch { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; font-size: 13px; font-weight: 600; user-select: none; }
+.dg-switch input { appearance: none; -webkit-appearance: none; width: 34px; height: 20px; border-radius: 10px; background: var(--border-strong); position: relative; cursor: pointer; padding: 0; border: 0; flex-shrink: 0; transition: background .15s; }
+.dg-switch input::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: transform .15s; box-shadow: 0 1px 2px rgba(0,0,0,.25); }
+.dg-switch input:checked { background: var(--accent); }
+.dg-switch input:checked::after { transform: translateX(14px); }
+.dg-switch input:disabled { opacity: .5; cursor: default; }
+
+.dg-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.dg-chip { display: inline-flex; align-items: center; gap: 4px; height: 26px; padding: 0 4px 0 10px; border-radius: 13px; background: var(--bg-2); font-size: 13px; max-width: 100%; }
+.dg-chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dg-chip button { border: 0; background: transparent; cursor: pointer; color: var(--muted); width: 20px; height: 20px; border-radius: 10px; display: inline-grid; place-items: center; padding: 0; }
+.dg-chip button:hover { background: var(--hover); color: var(--text); }
+.dg-add { display: flex; gap: 6px; flex-wrap: wrap; }
+.dg-add input { flex: 1 1 200px; }
+.dg-add select { flex: 1 1 160px; max-width: 100%; }
+.dg-message { width: 100%; resize: vertical; min-height: 70px; font: inherit; line-height: 1.5; }
+.dg-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.dg-confirm { background: var(--danger); border-color: var(--danger); color: #fff; }
+.dg-confirm:hover { background: color-mix(in srgb, var(--danger) 85%, #000); }
+
+.dg-steps { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 8px; font-size: 13px; line-height: 1.55; color: var(--text-2); }
+.dg-steps b { color: var(--text); }
+.dg-copy { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+
+.dg-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.dg-table th { text-align: left; font-weight: 600; color: var(--muted); font-size: 12px; padding: 6px 8px; border-bottom: 1px solid var(--border); }
+.dg-table td { padding: 7px 8px; border-bottom: 1px solid var(--border); vertical-align: top; overflow-wrap: anywhere; }
+.dg-table tr:last-child td { border-bottom: 0; }
+.dg-status { font-weight: 600; white-space: nowrap; }
+.dg-status-lahetetty { color: #0b6b48; }
+.dg-status-virhe { color: var(--danger); }
+.dg-status-ohitettu, .dg-status-kesken { color: var(--muted); }
+@media (prefers-color-scheme: dark) { .dg-status-lahetetty { color: #9ad6a8; } }
+.dg-users { display: flex; flex-direction: column; }
+.dg-users label { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 7px 0; border-bottom: 1px solid var(--border); font-size: 13px; }
+.dg-users label:last-child { border-bottom: 0; }
+.dg-inline-select { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; flex-wrap: wrap; }
+.dg-inline-select select { padding: 4px 6px; }
+
+@media (max-width: 640px) {
+  .dg-table .dg-hide-m { display: none; }
+  .dg-actions .btn { flex: 1 1 auto; justify-content: center; }
+}

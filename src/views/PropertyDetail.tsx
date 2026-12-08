@@ -12,6 +12,7 @@ import { PropertyAdsCard } from "./mdata/PropertyAdsCard";
 import { PropertyContracts } from "./contracts";
 import { PropertyInterest } from "./leads/PropertyInterest";
 import { PropertyDrive, PropertySales } from "./sales";
+import { PropertySellerReport } from "./digests/PropertySellerReport";
 import { PROPERTY_STATUSES, PROPERTY_STATUS_LABELS, type Issue, type Property } from "../../shared/constants";
 import { SYNC_FIELDS, statusToSite } from "../../shared/propertySync";
 
@@ -195,6 +196,7 @@ export function PropertyDetail({ id, onNewIssue }: { id: number; onNewIssue: (d:
           <PropertyDrive propertyId={p.id} driveUrl={p.drive_url} />
           <PropertyMarketing propertyId={p.id} />
           <PropertyAdsCard propertyId={p.id} />
+          <PropertySellerReport propertyId={p.id} />
           <PropertyContracts propertyId={p.id} />
           <Timeline entityType="property" entityId={p.id} refreshKey={p.updated_at} />
         </main>
