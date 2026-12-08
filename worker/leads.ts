@@ -5,6 +5,7 @@
 // suojataan omalla INGEST_TOKEN-tunnisteella (sama tarkistus kuin /api/ingest/view).
 
 import { Hono } from "hono";
+import { ingestTokenOk } from "./security";
 import type { Context, Next } from "hono";
 import type { User } from "../shared/constants";
 import {
@@ -261,9 +262,7 @@ async function getLead(db: D1Database, id: number) {
 // ---------------------------------------------------------------------------
 
 async function requireIngestToken(c: C, next: Next) {
-  const token = c.env.INGEST_TOKEN;
-  const given = c.req.header("authorization")?.replace(/^Bearer\s+/i, "");
-  if (!token || !given || given !== token) throw new HttpError(401, "Virheellinen integraatiotunniste");
+  if (!ingestTokenOk(c.env.INGEST_TOKEN, c.req.header("authorization"))) throw new HttpError(401, "Virheellinen integraatiotunniste");
   await next();
 }
 
