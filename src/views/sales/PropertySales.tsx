@@ -12,6 +12,8 @@ import { OPEN_OFFER_STATUSES, type Attendee, type BuyerMatch, type Deal, type Of
 import {
   AttendeeModal, DealModal, DealRow, InterestBadge, OfferModal, OfferRow, ShowingBadge, ShowingModal, fmtShowingDate, fmtTime, todayIso,
 } from "./common";
+import { OfferButton, PropertyPreviousBuyers } from "./Suggestions";
+import type { Suggestion } from "../../../shared/suggestions";
 
 export function ShowingCard({ s, onChange, showProperty }: { s: Showing; onChange: () => void; showProperty?: boolean }) {
   const { userName } = useStore();
@@ -131,6 +133,7 @@ export function PropertySales({ propertyId }: { propertyId: number }) {
         )}
       </section>
 
+      <PropertyPreviousBuyers propertyId={propertyId} />
       <BuyerMatches propertyId={propertyId} />
 
       {newShow && <ShowingModal propertyId={propertyId} onClose={() => setNewShow(false)} onSaved={reload} />}
@@ -143,6 +146,8 @@ export function PropertySales({ propertyId }: { propertyId: number }) {
 export function BuyerMatches({ propertyId }: { propertyId: number }) {
   const { toast } = useStore();
   const { data, reload } = useApiData<{ total_profiles: number; matches: BuyerMatch[] }>(`/sales/matches/property/${propertyId}`);
+  const offered = useApiData<{ items: Suggestion[] }>(`/sales/suggestions/property/${propertyId}`);
+  const offeredBy = new Map((offered.data?.items ?? []).map((s) => [s.contact_id, s]));
   const [sel, setSel] = useState<Set<number>>(new Set());
   const [all, setAll] = useState(false);
   if (!data) return null;
@@ -196,6 +201,11 @@ export function BuyerMatches({ propertyId }: { propertyId: number }) {
                   <div className="muted small">{x.reasons.join(" · ")}{x.misses.length ? <span className="sl-miss"> · {x.misses.join(" · ")}</span> : null}</div>
                 </div>
                 {x.phone && <a className="icon-btn" href={`tel:${x.phone}`} aria-label="Soita"><LIcon name="phone" size={14} /></a>}
+                <OfferButton
+                  target={{ property_id: propertyId, contact_id: x.contact_id, kind: "hakutoive", name: x.name, email: x.email, phone: x.phone, marketing_ok: x.marketing_ok, reasons: x.reasons }}
+                  offered={offeredBy.get(x.contact_id)}
+                  onDone={() => { reload(); offered.reload(); }}
+                />
               </li>
             ))}
           </ul>
