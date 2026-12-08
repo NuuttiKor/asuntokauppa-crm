@@ -1,0 +1,75 @@
+// Cloudflare Access -tunnistautuminen.
+// Access hoitaa kirjautumisen (esim. Google-tili) ja lisää jokaiseen pyyntöön
+// allekirjoitetun JWT:n. Tarkistamme allekirjoituksen, jotta käyttäjän nimeä ei voi väärentää.
+
+interface Jwk extends JsonWebKey {
+  kid: string;
+}
+
+let jwksCache: { domain: string; keys: Jwk[]; fetchedAt: number } | null = null;
+
+async function getKeys(teamDomain: string): Promise<Jwk[]> {
+  const now = Date.now();
+  if (jwksCache && jwksCache.domain === teamDomain && now - jwksCache.fetchedAt < 60 * 60 * 1000) {
+    return jwksCache.keys;
+  }
+  const res = await fetch(`https://${teamDomain}/cdn-cgi/access/certs`);
+  if (!res.ok) throw new Error(`Access certs ${res.status}`);
+  const body = (await res.json()) as { keys: Jwk[] };
+  jwksCache = { domain: teamDomain, keys: body.keys, fetchedAt: now };
+  return body.keys;
+}
+
+function b64urlDecode(s: string): Uint8Array {
+  const pad = s.length % 4 === 0 ? "" : "=".repeat(4 - (s.length % 4));
+  const bin = atob(s.replace(/-/g, "+").replace(/_/g, "/") + pad);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+export async function verifyAccessJwt(token: string, teamDomain: string, aud: string): Promise<string> {
+  const parts = token.split(".");
+  if (parts.length !== 3) throw new Error("Virheellinen tunniste");
+  const [h, p, s] = parts;
+  const header = JSON.parse(new TextDecoder().decode(b64urlDecode(h))) as { kid: string; alg: string };
+  if (header.alg !== "RS256") throw new Error("Tuntematon algoritmi");
+  const keys = await getKeys(teamDomain);
+  const jwk = keys.find((k) => k.kid === header.kid);
+  if (!jwk) throw new Error("Avainta ei löytynyt");
+  const key = await crypto.subtle.importKey(
+    "jwk",
+    jwk,
+    { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" },
+    false,
+    ["verify"],
+  );
+  const ok = await crypto.subtle.verify(
+    "RSASSA-PKCS1-v1_5",
+    key,
+    b64urlDecode(s),
+    new TextEncoder().encode(`${h}.${p}`),
+  );
+  if (!ok) throw new Error("Allekirjoitus ei täsmää");
+  const payload = JSON.parse(new TextDecoder().decode(b64urlDecode(p))) as {
+    aud: string | string[];
+    exp: number;
+    iss: string;
+    email?: string;
+  };
+  const auds = Array.isArray(payload.aud) ? payload.aud : [payload.aud];
+  if (!auds.includes(aud)) throw new Error("Väärä sovellus");
+  if (payload.exp * 1000 < Date.now()) throw new Error("Tunniste vanhentunut");
+  if (payload.iss !== `https://${teamDomain}`) throw new Error("Väärä myöntäjä");
+  if (!payload.email) throw new Error("Sähköposti puuttuu");
+  return payload.email.toLowerCase();
+}
+
+export function nameFromEmail(email: string): string {
+  const local = email.split("@")[0];
+  return local
+    .split(/[._-]+/)
+    .filter(Boolean)
+    .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+    .join(" ");
+}

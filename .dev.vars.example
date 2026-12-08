@@ -1,0 +1,3 @@
+# Paikallinen kehitys: ohittaa Cloudflare Accessin ja kirjaa sinut tällä sähköpostilla
+DEV_USER_EMAIL=nimi@asuntokauppa.com
+INGEST_TOKEN=paikallinen-testitoken

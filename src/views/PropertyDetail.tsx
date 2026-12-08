@@ -1,0 +1,153 @@
+import { useEffect, useState } from "react";
+import { api } from "../api";
+import { useStore } from "../store";
+import { useRouter } from "../router";
+import { Timeline } from "../components/Timeline";
+import { Icon } from "../components/icons";
+import { Avatar, EmptyState, fmtDate } from "../components/ui";
+import { IssueList } from "./Issues";
+import { PROPERTY_STATUSES, PROPERTY_STATUS_LABELS, type Issue, type Property } from "../../shared/constants";
+
+type Field = { key: keyof Property; label: string; type?: "number" | "url"; mode?: "numeric" | "decimal" };
+const FIELDS: Field[] = [
+  { key: "address", label: "Osoite" },
+  { key: "postal_code", label: "Postinumero", mode: "numeric" },
+  { key: "city", label: "Kaupunki" },
+  { key: "property_type", label: "Tyyppi" },
+  { key: "rooms", label: "Huoneisto" },
+  { key: "size_m2", label: "Pinta-ala m²", type: "number", mode: "decimal" },
+  { key: "price", label: "Velaton hinta €", type: "number", mode: "numeric" },
+  { key: "drive_url", label: "Drive-kansio", type: "url" },
+  { key: "site_url", label: "Kohdesivu", type: "url" },
+  { key: "site_ref", label: "Sivustotunniste" },
+];
+
+function EditableField({ field, value, onSave }: { field: Field; value: unknown; onSave: (v: unknown) => void }) {
+  const [v, setV] = useState(value == null ? "" : String(value));
+  useEffect(() => setV(value == null ? "" : String(value)), [value]);
+  const commit = () => {
+    const cur = value == null ? "" : String(value);
+    if (v === cur) return;
+    if (field.type === "number") {
+      const n = v.trim() === "" ? null : Number(v.replace(/\s/g, "").replace(",", "."));
+      if (n !== null && !Number.isFinite(n)) return setV(cur);
+      onSave(n);
+    } else onSave(v.trim() === "" ? null : v.trim());
+  };
+  return (
+    <div className="prop">
+      <span className="prop-label">{field.label}</span>
+      <div className="prop-value prop-input">
+        <input value={v} inputMode={field.mode} type={field.type === "url" ? "url" : "text"}
+          placeholder="–" onChange={(e) => setV(e.target.value)} onBlur={commit}
+          onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()} />
+        {field.type === "url" && typeof value === "string" && value && (
+          <a href={value} target="_blank" rel="noreferrer" className="icon-btn" aria-label="Avaa linkki">
+            <Icon name={field.key === "drive_url" ? "folder" : "link"} size={14} />
+          </a>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function ViewsChart({ propertyId, total, week }: { propertyId: number; total: number; week: number }) {
+  const [days, setDays] = useState<{ day: string; views: number }[]>([]);
+  useEffect(() => { api.get<{ day: string; views: number }[]>(`/properties/${propertyId}/views`).then(setDays).catch(() => {}); }, [propertyId]);
+  const series = Array.from({ length: 30 }, (_, i) => {
+    const d = new Date(Date.now() - (29 - i) * 86400000).toISOString().slice(0, 10);
+    return { day: d, views: days.find((x) => x.day === d)?.views ?? 0 };
+  });
+  const max = Math.max(1, ...series.map((s) => s.views));
+  return (
+    <section className="views-box">
+      <div className="views-stats">
+        <div><div className="big">{total.toLocaleString("fi-FI")}</div><div className="muted">katselua yhteensä</div></div>
+        <div><div className="big">{week.toLocaleString("fi-FI")}</div><div className="muted">viim. 7 päivää</div></div>
+      </div>
+      <div className="bars" aria-label="Katselut 30 päivän ajalta">
+        {series.map((s) => (
+          <span key={s.day} className="bar" style={{ height: `${Math.max(2, (s.views / max) * 100)}%` }}
+            title={`${fmtDate(s.day)}: ${s.views}`} />
+        ))}
+      </div>
+      <div className="muted small">Viimeiset 30 päivää</div>
+    </section>
+  );
+}
+
+export function PropertyDetail({ id, onNewIssue }: { id: number; onNewIssue: (d: Partial<Issue>) => void }) {
+  const { properties, issues, users, upsertProperty, toast } = useStore();
+  const { navigate } = useRouter();
+  const p = properties.find((x) => x.id === id);
+  const [title, setTitle] = useState(p?.title ?? "");
+  const [desc, setDesc] = useState(p?.description ?? "");
+  useEffect(() => { setTitle(p?.title ?? ""); setDesc(p?.description ?? ""); }, [p?.id, p?.title, p?.description]);
+  if (!p) return <EmptyState title="Kohdetta ei löytynyt" />;
+
+  const save = async (patch: Partial<Property>) => {
+    try {
+      upsertProperty(await api.patch<Property>(`/properties/${p.id}`, patch));
+    } catch (e) {
+      toast((e as Error).message);
+    }
+  };
+  const related = issues.filter((i) => i.property_id === p.id);
+
+  return (
+    <div className="detail">
+      <header className="detail-head">
+        <button className="icon-btn" onClick={() => history.length > 1 ? history.back() : navigate("/kohteet")} aria-label="Takaisin">
+          <Icon name="back" />
+        </button>
+        <span className="muted">Kohteet › K-{p.id}</span>
+        <span className="spacer" />
+        {p.drive_url && <a className="btn" href={p.drive_url} target="_blank" rel="noreferrer"><Icon name="folder" size={14} />Kuvat ja dokumentit</a>}
+      </header>
+      <div className="detail-body">
+        <div className="detail-titlebox">
+          <input className="detail-title" value={title} onChange={(e) => setTitle(e.target.value)}
+            onBlur={() => title.trim() && title !== p.title && save({ title })}
+            onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()} />
+          <textarea className="detail-desc" placeholder="Kohteen kuvaus ja muistiinpanot…" value={desc}
+            rows={Math.max(3, desc.split("\n").length + 1)} onChange={(e) => setDesc(e.target.value)}
+            onBlur={() => desc !== (p.description ?? "") && save({ description: desc })} />
+        </div>
+        <main className="detail-main">
+          <ViewsChart propertyId={p.id} total={p.views_total ?? 0} week={p.views_7d ?? 0} />
+          <section>
+            <div className="section-head">
+              <h3 className="section-title">Tehtävät</h3>
+              <button className="btn btn-small" onClick={() => onNewIssue({ property_id: p.id })}><Icon name="plus" size={12} />Lisää</button>
+            </div>
+            <IssueList issues={related} />
+          </section>
+          <Timeline entityType="property" entityId={p.id} refreshKey={p.updated_at} />
+        </main>
+        <aside className="detail-side">
+          <div className="prop">
+            <span className="prop-label">Tila</span>
+            <label className="prop-value">
+              <span className={`dot dot-${p.status}`} />
+              <select value={p.status} onChange={(e) => save({ status: e.target.value as Property["status"] })}>
+                {PROPERTY_STATUSES.map((s) => <option key={s} value={s}>{PROPERTY_STATUS_LABELS[s]}</option>)}
+              </select>
+            </label>
+          </div>
+          <div className="prop">
+            <span className="prop-label">Vastuuhenkilö</span>
+            <label className="prop-value">
+              <Avatar user={users.find((u) => u.id === p.owner_id)} size={18} />
+              <select value={p.owner_id ?? ""} onChange={(e) => save({ owner_id: e.target.value ? Number(e.target.value) : null })}>
+                <option value="">–</option>
+                {users.filter((u) => u.active || u.id === p.owner_id).map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
+              </select>
+            </label>
+          </div>
+          {FIELDS.map((f) => <EditableField key={f.key} field={f} value={p[f.key]} onSave={(v) => save({ [f.key]: v } as Partial<Property>)} />)}
+          <div className="prop prop-meta muted">Luotu {fmtDate(p.created_at)} · päivitetty {fmtDate(p.updated_at)}</div>
+        </aside>
+      </div>
+    </div>
+  );
+}
