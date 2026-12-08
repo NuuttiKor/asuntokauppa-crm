@@ -147,6 +147,15 @@ export interface Deal {
   commission_pct: number | null;
   owner_id: number | null;
   notes: string | null;
+  title: string | null;
+  address: string | null;
+  postal_code: string | null;
+  city: string | null;
+  district: string | null;
+  property_type: string | null;
+  room_count: string | null;
+  size_m2: number | null;
+  source: "crm" | "tuonti";
   created_by: number | null;
   updated_by: number | null;
   created_at: string;
@@ -467,3 +476,63 @@ export function driveFolderId(url: string | null | undefined): string | null {
   const m = /\/folders\/([A-Za-z0-9_-]{10,})/.exec(url) ?? /[?&]id=([A-Za-z0-9_-]{10,})/.exec(url);
   return m ? m[1] : /^[A-Za-z0-9_-]{20,}$/.test(url.trim()) ? url.trim() : null;
 }
+
+// ---------------------------------------------------------------------------
+// Ostajien aikajana
+// ---------------------------------------------------------------------------
+
+export interface BuyerRow {
+  id: number;
+  property_id: number | null;
+  lead_id: number | null;
+  closing_date: string;
+  title: string | null;
+  address: string | null;
+  postal_code: string | null;
+  city: string | null;
+  district: string | null;
+  property_type: string | null;
+  room_count: string | null;
+  rooms_n: number | null;
+  size_m2: number | null;
+  price_eff: number | null;
+  price_m2: number | null;
+  listing_price: number | null;
+  days_on_market: number | null;
+  owner_id: number | null;
+  source: string;
+  buyer_id: number | null;
+  buyer_name: string | null;
+  buyer_email: string | null;
+  buyer_phone: string | null;
+  buyer_marketing_ok: number | null;
+  buyer_purchases: number;
+}
+
+export interface BuyersData {
+  total_all: number;
+  rows: BuyerRow[];
+  summary: { deals: number; buyers: number; marketing_ok: number; without_buyer: number; avg_price: number | null; avg_price_m2: number | null };
+  types: string[];
+}
+
+/** Tuotavan kaupan kentät ja otsikot, joista sarake tunnistetaan. */
+export const DEAL_IMPORT_FIELDS: { key: string; label: string; required?: boolean; guesses: string[] }[] = [
+  { key: "closing_date", label: "Kauppapäivä", required: true, guesses: ["kauppapäivä", "kauppapaiva", "päivämäärä", "pvm", "myyty", "kaupantekopäivä", "date"] },
+  { key: "title", label: "Kohde", guesses: ["kohde", "kohteen nimi", "nimi kohde", "title"] },
+  { key: "address", label: "Osoite", guesses: ["osoite", "katuosoite", "address"] },
+  { key: "postal_code", label: "Postinumero", guesses: ["postinumero", "postinro", "zip"] },
+  { key: "city", label: "Kaupunki", guesses: ["kaupunki", "kunta", "paikkakunta", "city"] },
+  { key: "district", label: "Kaupunginosa", guesses: ["kaupunginosa", "alue", "district"] },
+  { key: "property_type", label: "Talotyyppi", guesses: ["talotyyppi", "tyyppi", "kohdetyyppi", "type"] },
+  { key: "room_count", label: "Huoneita", guesses: ["huoneita", "huoneet", "huoneluku", "h", "rooms"] },
+  { key: "size_m2", label: "Pinta-ala m²", guesses: ["pinta-ala", "pinta ala", "m2", "m²", "koko", "size"] },
+  { key: "debt_free_price", label: "Velaton hinta €", guesses: ["velaton hinta", "velaton", "hinta", "myyntihinta", "kauppahinta", "price"] },
+  { key: "listing_price", label: "Pyyntihinta €", guesses: ["pyyntihinta", "pyyntö", "lähtöhinta"] },
+  { key: "commission_eur", label: "Palkkio €", guesses: ["palkkio", "provisio", "commission"] },
+  { key: "buyer_name", label: "Ostajan nimi", guesses: ["ostaja", "ostajan nimi", "ostajat", "buyer"] },
+  { key: "buyer_email", label: "Ostajan sähköposti", guesses: ["sähköposti", "sahkoposti", "email", "e-mail", "ostajan sähköposti"] },
+  { key: "buyer_phone", label: "Ostajan puhelin", guesses: ["puhelin", "puh", "puhelinnumero", "phone", "ostajan puhelin"] },
+  { key: "marketing_ok", label: "Markkinointilupa", guesses: ["markkinointilupa", "lupa", "markkinointi"] },
+  { key: "notes", label: "Lisätiedot", guesses: ["lisätiedot", "huom", "muistiinpanot", "notes"] },
+];

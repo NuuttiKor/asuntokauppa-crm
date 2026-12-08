@@ -196,3 +196,39 @@
   .sl-col-val { font-size: 9px; }
 }
 @media (min-width: 861px) { .modal:has(.sl-grid), .modal:has(.sl-seg) { max-height: 86vh; overflow: auto; } .modal-backdrop:has(.sl-grid) { padding-top: 6vh; } }
+
+/* Ostajien aikajana */
+.sl-filters { margin: 12px 24px 0; padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); display: flex; flex-direction: column; gap: 10px; }
+.sl-filter-row { display: flex; align-items: center; gap: 8px 10px; flex-wrap: wrap; }
+.sl-filter-label { font-size: 12px; font-weight: 600; color: var(--muted); min-width: 76px; }
+.sl-filter-row .sl-filter-label + .sl-filter-input { flex: 1; }
+.sl-filter-input { flex: 1; min-width: 200px; background: var(--panel); }
+.sl-filter-num { width: 110px; background: var(--panel); }
+.sl-filter-row select { background: var(--panel); }
+.sl-dates input { width: 150px; background: var(--panel); }
+.sl-buyer-sum { display: flex; align-items: center; gap: 6px 16px; flex-wrap: wrap; margin: 12px 24px 0; font-size: 13px; color: var(--text-2); }
+.sl-buyer-sum strong { color: var(--text); }
+.sl-timeline { margin: 8px 24px 0; }
+.sl-tl-month { margin-top: 12px; }
+.sl-tl-head { font-size: 14px; font-weight: 700; color: var(--accent); margin: 0 0 6px; display: flex; gap: 8px; align-items: baseline; }
+.sl-tl-month-name { text-transform: capitalize; }
+.sl-tl-month ul { list-style: none; margin: 0; padding: 0; border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); }
+.sl-tl-item { display: grid; grid-template-columns: 44px 14px 1fr; gap: 8px; padding: 10px 12px; border-top: 1px solid var(--border); align-items: start; }
+.sl-tl-item:first-child { border-top: 0; }
+.sl-tl-date { font-weight: 700; font-variant-numeric: tabular-nums; color: var(--text-2); padding-top: 1px; }
+.sl-tl-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--accent-2); margin-top: 5px; box-shadow: 0 0 0 3px var(--brand-mint); }
+.sl-tl-body { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.sl-tl-top { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.sl-tl-price { margin-left: auto; font-weight: 700; font-variant-numeric: tabular-nums; }
+.sl-tl-prop { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.sl-paste { width: 100%; font-family: ui-monospace, monospace; font-size: 12px; background: var(--panel); }
+.sl-map { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.sl-preview { overflow-x: auto; }
+@media (max-width: 860px) {
+  .sl-filters, .sl-buyer-sum, .sl-timeline { margin-left: 16px; margin-right: 16px; }
+  .sl-filter-label { min-width: 100%; }
+  .sl-filter-input { min-width: 0; width: 100%; flex-basis: 100%; }
+  .sl-dates input { width: 140px; }
+  .sl-map { grid-template-columns: 1fr 1fr; }
+  .sl-tl-item { grid-template-columns: 38px 12px 1fr; padding: 10px; }
+}

@@ -89,7 +89,14 @@ lasketaan liidin vaiheen muutoksista tapahtumalokissa. Rajapinta: `worker/report
   pohjapiirros, energiatodistus jne.). Vaatii Workerin Secretin `GOOGLE_SERVICE_ACCOUNT_JSON` (Google-palvelutilin avain)
   ja kohdekansion jakamisen palvelutilille lukuoikeudella. Ohje: Myynti › Asiakirjat.
 
-Koodi: `worker/sales.ts`, `worker/drive.ts`, `shared/sales.ts`, `src/views/sales/`, migraatio `0700_naytot_kaupat.sql`.
+- **Ostajat** (Myynti › Ostajat): aikajana toteutuneista kaupoista kuukausittain, eli kuka osti, mitä ja milloin. Rajaukset:
+  aikaväli (oletus 6 kk), talotyyppi, huoneet, alue, hinta, pinta-ala, myyjä, vain markkinointiluvalliset ja toistuvat ostajat.
+  Rajaukset tallentuvat osoitteeseen, joten näkymän voi jakaa linkkinä. Tuloksen voi ladata taulukkona tai kopioida sähköpostit.
+- **Vanhat kaupat** tuodaan taulukosta (Ostajat › Tuo vanhat kaupat): liitä rivit otsikoineen Sheetsistä tai Excelistä,
+  tarkista sarakkeet ja tuo. Pakolliset: kauppapäivä ja kohde tai osoite. Kauppaan tallennetaan kohteen tiedot, joten
+  historia säilyy, vaikka kohdetta ei olisi CRM:ssä. Yksittäisen kaupan voi lisätä myös käsin ilman CRM-kohdetta.
+
+Koodi: `worker/sales.ts`, `worker/drive.ts`, `shared/sales.ts`, `src/views/sales/`, migraatiot `0700_naytot_kaupat.sql` ja `0710_kauppahistoria.sql`.
 
 ## Markkinointidata ja liidien alkuperä
 

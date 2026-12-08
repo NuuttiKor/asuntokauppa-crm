@@ -10,8 +10,8 @@ import { fileResponse, serviceAccount, syncProperty, type DriveEnv } from "./dri
 import {
   DEAL_STATUSES, DEAL_STATUS_LABELS, DOC_REQUIREMENTS, INTERESTS, INTEREST_LABELS, MATCH_THRESHOLD, OFFER_STATUSES, OFFER_STATUS_LABELS,
   SHOWING_KINDS, SHOWING_KIND_LABELS, SHOWING_STATUSES, buildChecklist, dealCommission, driveFolderId, isImage,
-  matchProperty, propertyKind,
-  type BuyerMatch, type BuyerProfile, type Deal, type DriveFile, type ForecastRow, type MatchProperty, type PropertyDriveData,
+  matchProperty, propertyKind, propertyRooms,
+  type BuyerMatch, type BuyerProfile, type BuyerRow, type Deal, type DriveFile, type ForecastRow, type MatchProperty, type PropertyDriveData,
   type SalesSummary, type Showing,
 } from "../shared/sales";
 
@@ -110,7 +110,7 @@ async function ensureLead(c: C, contactId: number, propertyId: number, title: st
 }
 
 /** Löydä henkilö sähköpostilla tai puhelimella, muuten luo uusi. */
-async function ensureContact(c: C, input: Record<string, unknown>): Promise<number> {
+async function ensureContact(c: C, input: Record<string, unknown>, source = "naytto"): Promise<number> {
   const db = c.env.DB;
   if (input.contact_id) {
     const id = Number(input.contact_id);
@@ -139,8 +139,8 @@ async function ensureContact(c: C, input: Record<string, unknown>): Promise<numb
     return found.id;
   }
   const row = await db.prepare(
-    "INSERT INTO contacts (name, email, phone, kind, owner_id, marketing_ok, source, created_by) VALUES (?, ?, ?, 'ostaja', ?, ?, 'naytto', ?) RETURNING id",
-  ).bind(name, email, phone, me, input.marketing_ok ? 1 : 0, me).first<{ id: number }>();
+    "INSERT INTO contacts (name, email, phone, kind, owner_id, marketing_ok, source, created_by) VALUES (?, ?, ?, 'ostaja', ?, ?, ?, ?) RETURNING id",
+  ).bind(name, email, phone, me, input.marketing_ok ? 1 : 0, source, me).first<{ id: number }>();
   await db.prepare("INSERT INTO activity_log (user_id, entity_type, entity_id, action) VALUES (?, 'contact', ?, 'created')").bind(me, row!.id).run();
   background(c, () => onContactSaved(hookEnv(c), row!.id));
   return row!.id;
@@ -467,7 +467,7 @@ sales.delete("/offers/:id", async (c) => {
 // ---------------------------------------------------------------------------
 
 const DEAL_SELECT = `
-  SELECT d.*, p.title AS property_title, p.status AS property_status, ct.name AS buyer_name,
+  SELECT d.*, COALESCE(p.title, d.title, d.address) AS property_title, p.status AS property_status, ct.name AS buyer_name,
          k.title AS contract_title, k.status AS contract_status
   FROM deals d
   LEFT JOIN properties p ON p.id = d.property_id
@@ -506,7 +506,10 @@ async function defaultCommissionPct(db: D1Database): Promise<number> {
 const DEAL_FIELDS = [
   "property_id", "lead_id", "buyer_contact_id", "offer_id", "contract_id", "status", "price", "debt_free_price", "listing_price",
   "listed_date", "closing_date", "expected_date", "probability", "commission_eur", "commission_pct", "owner_id", "notes",
+  "title", "address", "postal_code", "city", "district", "property_type", "room_count", "size_m2", "source",
 ] as const;
+/** Kohteen tiedot, jotka kopioidaan kaupalle (ostajien aikajanaa ja vanhoja kauppoja varten). */
+const SNAPSHOT_FIELDS = ["title", "address", "postal_code", "city", "district", "property_type", "room_count", "size_m2"] as const;
 
 function validateDeal(b: Record<string, unknown>) {
   const out: Record<string, unknown> = {};
@@ -519,16 +522,26 @@ function validateDeal(b: Record<string, unknown>) {
   if ("probability" in out) { const n = Math.round(Number(out.probability)); if (!(n >= 0 && n <= 100)) fail(400, "Todennäköisyys 0–100 %"); out.probability = n; }
   for (const f of ["property_id", "lead_id", "buyer_contact_id", "offer_id", "contract_id", "owner_id"]) if (f in out && out[f] != null) out[f] = Number(out[f]);
   if ("notes" in out) out.notes = clip(out.notes, 5000);
+  for (const f of ["title", "address", "city", "district", "property_type"]) if (f in out) out[f] = clip(out[f], 200);
+  for (const f of ["postal_code", "room_count"]) if (f in out) out[f] = clip(out[f], 20);
+  if ("size_m2" in out) out.size_m2 = numOrNull(out.size_m2, "pinta-ala");
+  if ("source" in out) out.source = out.source === "tuonti" ? "tuonti" : "crm";
   return out;
 }
 
-async function createDeal(c: C, input: Record<string, unknown>): Promise<Deal> {
+async function createDeal(c: C, input: Record<string, unknown>, opts: { quiet?: boolean } = {}): Promise<Deal> {
   const db = c.env.DB;
   const v = validateDeal(input);
   const me = c.get("user").id;
+  if (!v.buyer_contact_id && (input.buyer_name || input.buyer_email || input.buyer_phone)) {
+    v.buyer_contact_id = await ensureContact(c, { name: input.buyer_name, email: input.buyer_email, phone: input.buyer_phone, marketing_ok: input.buyer_marketing_ok }, "kauppa");
+  }
   if (v.property_id) {
-    const p = await db.prepare("SELECT price, owner_id, title FROM properties WHERE id = ?").bind(v.property_id).first<{ price: number | null; owner_id: number | null; title: string }>();
+    const p = await db.prepare(`SELECT price, owner_id, ${SNAPSHOT_FIELDS.join(", ")}, rooms FROM properties WHERE id = ?`).bind(v.property_id)
+      .first<Record<string, unknown> & { price: number | null; owner_id: number | null; title: string; rooms: string | null }>();
     if (!p) fail(404, "Kohdetta ei löytynyt");
+    for (const f of SNAPSHOT_FIELDS) if (v[f] == null && p![f] != null) v[f] = p![f];
+    if (v.room_count == null) { const n = propertyRooms({ room_count: null, rooms: p!.rooms }); if (n) v.room_count = String(n); }
     if (!("listing_price" in v)) v.listing_price = p!.price;
     if (!("listed_date" in v)) v.listed_date = await listedDate(db, Number(v.property_id));
     if (!("owner_id" in v)) v.owner_id = p!.owner_id ?? me;
@@ -546,8 +559,9 @@ async function createDeal(c: C, input: Record<string, unknown>): Promise<Deal> {
   ).bind(...cols.map((k) => v[k]), me, me).first<{ id: number }>();
   const d = await getDeal(db, row!.id);
   const desc = `kirjasi kaupan (${DEAL_STATUS_LABELS[d.status].toLowerCase()})${d.debt_free_price ?? d.price ? ` ${fiEur(d.debt_free_price ?? d.price)}` : ""}`;
-  if (d.property_id) await log(c, "property", d.property_id, desc);
-  if (d.lead_id) await log(c, "lead", d.lead_id, `${desc}${d.property_title ? ` kohteeseen ${d.property_title}` : ""}`);
+  if (d.property_id && !opts.quiet) await log(c, "property", d.property_id, desc);
+  if (d.lead_id && !opts.quiet) await log(c, "lead", d.lead_id, `${desc}${d.property_title ? ` kohteeseen ${d.property_title}` : ""}`);
+  if (d.buyer_contact_id && !d.lead_id && !opts.quiet) await log(c, "contact", d.buyer_contact_id, `${desc}${d.property_title ? `: ${d.property_title}` : ""}`);
   if (d.status === "toteutunut") await advanceLead(c, d.lead_id, "kauppa");
   return d;
 }
@@ -777,6 +791,159 @@ sales.get("/summary", async (c) => {
     unrecorded,
   };
   return c.json(summary);
+});
+
+// ---------------------------------------------------------------------------
+// Ostajien aikajana: kuka osti mitä ja milloin, vapaasti rajattavissa
+// ---------------------------------------------------------------------------
+
+const normTxt = (x: string) => x.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
+
+sales.get("/buyers", async (c) => {
+  const db = c.env.DB;
+  const q = c.req.query();
+  const { results } = await db.prepare(
+    `SELECT d.id, d.property_id, d.lead_id, d.closing_date, d.price, d.debt_free_price, d.listing_price, d.listed_date, d.owner_id, d.source,
+            d.commission_eur, d.commission_pct,
+            COALESCE(d.title, p.title) AS title, COALESCE(d.address, p.address) AS address, COALESCE(d.postal_code, p.postal_code) AS postal_code,
+            COALESCE(d.city, p.city) AS city, COALESCE(d.district, p.district) AS district, COALESCE(d.property_type, p.property_type) AS property_type,
+            COALESCE(d.room_count, p.room_count) AS room_count, p.rooms AS rooms, COALESCE(d.size_m2, p.size_m2) AS size_m2,
+            ct.id AS buyer_id, ct.name AS buyer_name, ct.email AS buyer_email, ct.phone AS buyer_phone, ct.marketing_ok AS buyer_marketing_ok
+     FROM deals d
+     LEFT JOIN properties p ON p.id = d.property_id
+     LEFT JOIN contacts ct ON ct.id = d.buyer_contact_id
+     WHERE d.status = 'toteutunut' AND d.closing_date IS NOT NULL
+     ORDER BY d.closing_date DESC, d.id DESC`,
+  ).all<Omit<BuyerRow, "rooms_n" | "price_eff" | "price_m2" | "days_on_market" | "buyer_purchases"> & { price: number | null; debt_free_price: number | null; rooms: string | null; listed_date: string | null }>();
+
+  const list = (v?: string) => (v ?? "").split(",").map((x) => normTxt(x)).filter(Boolean);
+  const num = (v?: string) => { if (!v) return null; const n = Number(v.replace(/\s/g, "").replace(",", ".")); return Number.isFinite(n) ? n : null; };
+  const types = list(q.types);
+  const areas = list(q.areas);
+  const text = normTxt(q.q ?? "");
+  const [rmin, rmax, pmin, pmax, smin, smax] = [q.rooms_min, q.rooms_max, q.price_min, q.price_max, q.size_min, q.size_max].map(num);
+  const purchases = new Map<number, number>();
+  for (const r of results) if (r.buyer_id) purchases.set(r.buyer_id, (purchases.get(r.buyer_id) ?? 0) + 1);
+
+  const rows = results.map((r) => {
+    const rooms = propertyRooms({ room_count: r.room_count, rooms: r.rooms });
+    const price = r.debt_free_price ?? r.price;
+    return {
+      ...r, rooms_n: rooms, price_eff: price,
+      price_m2: price && r.size_m2 ? Math.round(price / r.size_m2) : null,
+      days_on_market: daysBetween(r.listed_date, r.closing_date),
+      buyer_purchases: r.buyer_id ? purchases.get(r.buyer_id) ?? 1 : 0,
+    };
+  }).filter((r) => {
+    if (q.from && isDate(q.from) && r.closing_date < q.from) return false;
+    if (q.to && isDate(q.to) && r.closing_date > q.to) return false;
+    if (types.length && !types.some((t) => normTxt(String(r.property_type ?? "")).includes(t))) return false;
+    if (areas.length) {
+      const hay = normTxt([r.city, r.district, r.postal_code, r.address, r.title].filter(Boolean).join(" "));
+      if (!areas.some((a) => hay.includes(a))) return false;
+    }
+    if (rmin != null && (r.rooms_n == null || r.rooms_n < rmin)) return false;
+    if (rmax != null && (r.rooms_n == null || r.rooms_n > rmax)) return false;
+    if (pmin != null && (r.price_eff == null || r.price_eff < pmin)) return false;
+    if (pmax != null && (r.price_eff == null || r.price_eff > pmax)) return false;
+    if (smin != null && (r.size_m2 == null || r.size_m2 < smin)) return false;
+    if (smax != null && (r.size_m2 == null || r.size_m2 > smax)) return false;
+    if (q.owner && Number(q.owner) !== r.owner_id) return false;
+    if (q.marketing === "1" && !r.buyer_marketing_ok) return false;
+    if (q.repeat === "1" && r.buyer_purchases < 2) return false;
+    if (text && !normTxt([r.buyer_name, r.buyer_email, r.title, r.address].filter(Boolean).join(" ")).includes(text)) return false;
+    return true;
+  });
+  const prices = rows.map((r) => r.price_eff).filter((n): n is number => n != null);
+  const m2 = rows.map((r) => r.price_m2).filter((n): n is number => n != null);
+  const buyers = new Set(rows.map((r) => r.buyer_id).filter(Boolean));
+  const withOk = new Set(rows.filter((r) => r.buyer_marketing_ok).map((r) => r.buyer_id));
+  const typesAll = [...new Set(results.map((r) => String(r.property_type ?? "").trim().toLowerCase()).filter(Boolean))].sort();
+  return c.json({
+    total_all: results.length,
+    rows,
+    summary: {
+      deals: rows.length, buyers: buyers.size, marketing_ok: withOk.size, without_buyer: rows.filter((r) => !r.buyer_id).length,
+      avg_price: prices.length ? Math.round(prices.reduce((a, b) => a + b, 0) / prices.length) : null,
+      avg_price_m2: m2.length ? Math.round(m2.reduce((a, b) => a + b, 0) / m2.length) : null,
+    },
+    types: typesAll,
+  });
+});
+
+/** Päivämäärä muodoissa 2026-02-01, 1.2.2026 tai 1/2/2026 (pv/kk/vuosi). */
+function parseDateFi(v: unknown): string | null {
+  const s = String(v ?? "").trim();
+  if (!s) return null;
+  if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s.slice(0, 10);
+  const m = /^(\d{1,2})[./-](\d{1,2})[./-](\d{2,4})$/.exec(s);
+  if (!m) return null;
+  const y = m[3].length === 2 ? `20${m[3]}` : m[3];
+  const iso = `${y}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}`;
+  return Number.isNaN(Date.parse(iso)) ? null : iso;
+}
+const parseNum = (v: unknown) => {
+  const s = String(v ?? "").replace(/[\s\u00a0€]/g, "").replace(/m2|m²/gi, "").replace(",", ".");
+  if (!s) return null;
+  const n = Number(s);
+  return Number.isFinite(n) ? n : null;
+};
+const truthy = (v: unknown) => /^(1|x|k|kyll|on|true|yes)/i.test(String(v ?? "").trim());
+
+/** Vanhojen kauppojen tuonti taulukosta. Rivit: { closing_date, buyer_name, ..., title/address, property_type, room_count, size_m2, debt_free_price }. */
+sales.post("/deals/import", async (c) => {
+  const db = c.env.DB;
+  const b = await body(c);
+  const rows = Array.isArray(b.rows) ? (b.rows as Record<string, unknown>[]).slice(0, 2000) : [];
+  if (!rows.length) fail(400, "Ei tuotavia rivejä");
+  const dry = b.dry_run === true;
+  const result = { created: 0, skipped: 0, linked: 0, buyers_created: 0, errors: [] as { row: number; error: string }[] };
+  const { results: props } = await db.prepare("SELECT id, address FROM properties WHERE address IS NOT NULL").all<{ id: number; address: string | null }>();
+  // Kytketään CRM-kohteeseen vain täsmälleen samalla osoitteella (nimet ovat usein yleisiä, esim. "Kaksio, Kallio").
+  const findProp = (addr: string | null) => {
+    const a = addr ? normTxt(addr) : null;
+    return a ? props.find((p) => p.address && normTxt(p.address) === a)?.id ?? null : null;
+  };
+  const before = (await db.prepare("SELECT COUNT(*) AS n FROM contacts").first<{ n: number }>())?.n ?? 0;
+  for (let i = 0; i < rows.length; i++) {
+    const r = rows[i];
+    try {
+      const closing = parseDateFi(r.closing_date);
+      if (!closing) throw new SalesError(400, "Kauppapäivä puuttuu tai on väärässä muodossa (esim. 15.3.2025)");
+      const title = clip(r.title, 200);
+      const address = clip(r.address, 200);
+      if (!title && !address) throw new SalesError(400, "Kohteen nimi tai osoite puuttuu");
+      const price = parseNum(r.debt_free_price) ?? parseNum(r.price);
+      const dup = await db.prepare(
+        "SELECT id FROM deals WHERE closing_date = ? AND (COALESCE(address, '') = COALESCE(?, '') AND COALESCE(title, '') = COALESCE(?, '')) LIMIT 1",
+      ).bind(closing, address, title).first();
+      if (dup) { result.skipped++; continue; }
+      if (dry) { result.created++; continue; }
+      const propertyId = findProp(address);
+      if (propertyId) result.linked++;
+      const hasBuyer = r.buyer_name || r.buyer_email || r.buyer_phone;
+      await createDeal(c, {
+        status: "toteutunut", closing_date: closing, source: "tuonti", property_id: propertyId,
+        title: title ?? address, address, postal_code: r.postal_code, city: r.city, district: r.district,
+        property_type: r.property_type, room_count: r.room_count != null && r.room_count !== "" ? String(parseNum(r.room_count) ?? r.room_count) : null,
+        size_m2: parseNum(r.size_m2), debt_free_price: price, price: parseNum(r.price) ?? price, listing_price: parseNum(r.listing_price),
+        listed_date: parseDateFi(r.listed_date), commission_eur: parseNum(r.commission_eur), owner_id: null, notes: clip(r.notes, 2000),
+        ...(hasBuyer ? { buyer_name: r.buyer_name, buyer_email: r.buyer_email, buyer_phone: r.buyer_phone, buyer_marketing_ok: truthy(r.marketing_ok) } : {}),
+      }, { quiet: true });
+      result.created++;
+    } catch (e) {
+      result.errors.push({ row: i + 1, error: e instanceof SalesError ? e.message : "Rivin tallennus epäonnistui" });
+    }
+  }
+  if (!dry) {
+    result.buyers_created = ((await db.prepare("SELECT COUNT(*) AS n FROM contacts").first<{ n: number }>())?.n ?? 0) - before;
+    if (result.created) {
+      const me = c.get("user").id;
+      await db.prepare("INSERT INTO activity_log (user_id, entity_type, entity_id, action, changes) VALUES (?, 'user', ?, 'marketing', ?)")
+        .bind(me, me, JSON.stringify({ kuvaus: [null, `toi ${result.created} vanhaa kauppaa taulukosta (${result.buyers_created} uutta ostajaa)`] })).run();
+    }
+  }
+  return c.json(result);
 });
 
 // ---------------------------------------------------------------------------

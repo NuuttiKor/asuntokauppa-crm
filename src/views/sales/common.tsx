@@ -8,7 +8,7 @@ import { bumpLeads } from "../../leadsStore";
 import { fmtPhone } from "../leads/common";
 import {
   DEAL_STATUSES, DEAL_STATUS_HINTS, DEAL_STATUS_LABELS, INTERESTS, INTEREST_LABELS, OFFER_STATUSES, OFFER_STATUS_LABELS,
-  SHOWING_KINDS, SHOWING_KIND_LABELS, SHOWING_STATUS_LABELS, dealCommission,
+  PROPERTY_TYPE_OPTIONS, SHOWING_KINDS, SHOWING_KIND_LABELS, SHOWING_STATUS_LABELS, dealCommission,
   type Attendee, type Deal, type DealStatus, type Interest, type Offer, type OfferStatus, type Showing, type ShowingKind,
 } from "../../../shared/sales";
 import "./sales.css";
@@ -354,7 +354,11 @@ export function DealModal({ deal, defaults, onClose, onSaved }: {
     lead_id: init.lead_id ?? null,
     buyer_contact_id: init.buyer_contact_id ?? null,
     notes: init.notes ?? "",
+    title: init.title ?? "", address: init.address ?? "", city: init.city ?? "", district: init.district ?? "",
+    property_type: init.property_type ?? "", room_count: init.room_count ?? "", size_m2: init.size_m2 == null ? "" : String(init.size_m2).replace(".", ","),
+    buyer_name: "", buyer_email: "", buyer_phone: "", buyer_marketing_ok: false,
   });
+  const [buyer, setBuyer] = useState<ContactHit | null>(null);
   const [defPct, setDefPct] = useState<number | null>(null);
   const [contracts, setContracts] = useState<ContractRow[]>([]);
   const [saving, setSaving] = useState(false);
@@ -402,7 +406,18 @@ export function DealModal({ deal, defaults, onClose, onSaved }: {
       commission_eur: f.commission_mode === "eur" ? parseEur(f.commission_eur) : null,
       commission_pct: f.commission_mode === "pct" ? (f.commission_pct ? Number(f.commission_pct.replace(",", ".")) : defPct) : null,
     };
-    if (!deal) { body.lead_id = f.lead_id; body.buyer_contact_id = f.buyer_contact_id; if (defaults?.offer_id) body.offer_id = defaults.offer_id; }
+    if (!f.property_id) {
+      if (!f.title.trim() && !f.address.trim()) { setSaving(false); return err(new Error("Anna kohteen nimi tai osoite")); }
+      Object.assign(body, { title: f.title || f.address, address: f.address, city: f.city, district: f.district, property_type: f.property_type,
+        room_count: f.room_count, size_m2: f.size_m2 ? Number(f.size_m2.replace(",", ".")) : null });
+    }
+    if (!deal) {
+      body.lead_id = f.lead_id;
+      body.buyer_contact_id = buyer?.id ?? f.buyer_contact_id;
+      if (!body.buyer_contact_id && (f.buyer_name || f.buyer_email || f.buyer_phone))
+        Object.assign(body, { buyer_name: f.buyer_name, buyer_email: f.buyer_email, buyer_phone: f.buyer_phone, buyer_marketing_ok: f.buyer_marketing_ok });
+      if (defaults?.offer_id) body.offer_id = defaults.offer_id;
+    } else if (!deal.buyer_contact_id && buyer) body.buyer_contact_id = buyer.id;
     if (!f.listed_date && !deal) delete body.listed_date;
     if (!f.listing_price && !deal) delete body.listing_price;
     if (Object.values(body).some((v) => typeof v === "number" && Number.isNaN(v))) { setSaving(false); return err(new Error("Tarkista euromäärät")); }
@@ -451,6 +466,35 @@ export function DealModal({ deal, defaults, onClose, onSaved }: {
             </select>
           </Field>
           {buyerNames.length > 0 && <p className="muted small sl-field-wide">Ostajat kauppakirjassa: {buyerNames.join(", ")}</p>}
+          {!f.property_id && <>
+            <p className="muted small sl-field-wide">Kohde ei ole CRM:ssä (esim. vanha kauppa). Kirjaa sen tiedot, niin kauppa näkyy ostajien aikajanalla oikeilla rajauksilla.</p>
+            <Field label="Kohteen nimi"><input value={f.title} onChange={set("title")} placeholder="esim. Kaksio, Kallio" /></Field>
+            <Field label="Osoite"><input value={f.address} onChange={set("address")} /></Field>
+            <Field label="Kaupunki"><input value={f.city} onChange={set("city")} /></Field>
+            <Field label="Kaupunginosa"><input value={f.district} onChange={set("district")} /></Field>
+            <Field label="Talotyyppi"><input value={f.property_type} onChange={set("property_type")} list="sl-types" placeholder="kerrostalo" /></Field>
+            <Field label="Huoneita"><input inputMode="numeric" value={f.room_count} onChange={set("room_count")} /></Field>
+            <Field label="Pinta-ala m²"><input inputMode="decimal" value={f.size_m2} onChange={set("size_m2")} /></Field>
+            <datalist id="sl-types">{PROPERTY_TYPE_OPTIONS.map((t) => <option key={t} value={t} />)}</datalist>
+          </>}
+          {!f.buyer_contact_id && !deal?.buyer_contact_id && (
+            <div className="sl-field sl-field-wide"><span>Ostaja</span>
+              {buyer ? (
+                <div className="sl-picked"><strong>{buyer.name || buyer.email || fmtPhone(buyer.phone)}</strong>
+                  <button type="button" className="link-btn" onClick={() => setBuyer(null)}>Vaihda</button></div>
+              ) : <>
+                <ContactPicker onPick={setBuyer} placeholder="Hae ostaja CRM:stä tai kirjoita uusi alle" />
+                {!deal && <div className="sl-grid">
+                  <input value={f.buyer_name} onChange={set("buyer_name")} placeholder="Uuden ostajan nimi" aria-label="Ostajan nimi" />
+                  <input type="tel" value={f.buyer_phone} onChange={set("buyer_phone")} placeholder="Puhelin" aria-label="Ostajan puhelin" />
+                  <input type="email" className="sl-field-wide" value={f.buyer_email} onChange={set("buyer_email")} placeholder="Sähköposti" aria-label="Ostajan sähköposti" />
+                </div>}
+                {!deal && (f.buyer_name || f.buyer_email || f.buyer_phone) && (
+                  <label className="check"><input type="checkbox" checked={f.buyer_marketing_ok} onChange={(e) => setF({ ...f, buyer_marketing_ok: e.target.checked })} />Ostaja on antanut markkinointiluvan</label>
+                )}
+              </>}
+            </div>
+          )}
           <Field label="Velaton hinta €"><input inputMode="numeric" value={f.debt_free_price} onChange={set("debt_free_price")} placeholder="toteutunut" /></Field>
           <Field label="Kauppahinta €"><input inputMode="numeric" value={f.price} onChange={set("price")} placeholder="velaton − yhtiölaina" /></Field>
           <Field label="Pyyntihinta €"><input inputMode="numeric" value={f.listing_price} onChange={set("listing_price")} /></Field>
