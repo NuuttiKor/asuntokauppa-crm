@@ -238,3 +238,16 @@ export async function acDealBuyers(env: AcEnv, contactIds: number[], tags: strin
     return did;
   });
 }
+
+/** Lisää henkilölle tunnisteet (esim. crm-hakuvahti). Henkilö viedään AC:hen, jos hän ei vielä ole siellä. */
+export async function acContactTags(env: AcEnv, contactId: number, tags: string[]): Promise<void> {
+  await guarded(env, `Henkilö #${contactId} (tunnisteet)`, async (cfg) => {
+    const row = await env.DB.prepare("SELECT ac_contact_id, email FROM contacts WHERE id = ?").bind(contactId)
+      .first<{ ac_contact_id: string | null; email: string | null }>();
+    if (!row?.email) return false;
+    const acId = row.ac_contact_id ?? (await syncContact(env, cfg, contactId));
+    if (!acId) return false;
+    await addTags(env, cfg, acId, tags);
+    return true;
+  });
+}

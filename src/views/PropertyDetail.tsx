@@ -11,6 +11,7 @@ import { PropertyAdsCard } from "./mdata/PropertyAdsCard";
 import { PropertyContracts } from "./contracts";
 import { PropertyInterest } from "./leads/PropertyInterest";
 import { PropertyDrive, PropertySales } from "./sales";
+import { PropertyAlertsBox } from "./alerts";
 import { PROPERTY_STATUSES, PROPERTY_STATUS_LABELS, type Issue, type Property } from "../../shared/constants";
 import { SYNC_FIELDS, statusToSite } from "../../shared/propertySync";
 
@@ -183,6 +184,7 @@ export function PropertyDetail({ id, onNewIssue }: { id: number; onNewIssue: (d:
           <ViewsChart propertyId={p.id} total={p.views_total ?? 0} week={p.views_7d ?? 0} />
           <PropertyInterest propertyId={p.id} />
           <PropertySales propertyId={p.id} />
+          <PropertyAlertsBox propertyId={p.id} />
           <section>
             <div className="section-head">
               <h3 className="section-title">Tehtävät</h3>

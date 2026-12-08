@@ -10,6 +10,7 @@ import { DEAL_STATUSES, DEAL_STATUS_LABELS, type Deal, type DealStatus, type Off
 import { DealModal, DealRow, OfferModal, OfferRow, ShowingModal, todayIso } from "./common";
 import { ShowingCard } from "./PropertySales";
 import { BuyersTab } from "./Buyers";
+import { AlertsTab } from "../alerts";
 
 export { PropertySales } from "./PropertySales";
 export { PropertyDrive } from "./PropertyDrive";
@@ -21,6 +22,7 @@ const TABS = [
   { key: "tarjoukset", label: "Tarjoukset" },
   { key: "kaupat", label: "Kaupat" },
   { key: "ostajat", label: "Ostajat" },
+  { key: "hakuvahdit", label: "Hakuvahdit" },
   { key: "asiakirjat", label: "Asiakirjat" },
 ] as const;
 
@@ -52,6 +54,7 @@ export function SalesView({ tab }: { tab: string }) {
         {current.key === "tarjoukset" && <OffersTab />}
         {current.key === "kaupat" && <DealsTab />}
         {current.key === "ostajat" && <BuyersTab />}
+        {current.key === "hakuvahdit" && <AlertsTab />}
         {current.key === "asiakirjat" && <DocumentsTab />}
       </div>
     </>

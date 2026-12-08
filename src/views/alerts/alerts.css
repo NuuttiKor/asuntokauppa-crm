@@ -1,0 +1,24 @@
+/* Hakuvahti ja suosikit */
+.al-row { display: flex; flex-direction: column; gap: 6px; padding: 10px 0; border-top: 1px solid var(--border); }
+.sl-box > .al-row:first-of-type { border-top: 0; padding-top: 0; }
+.al-row.sl-box { padding: 12px 14px; border-top: 1px solid var(--border); }
+.al-off { opacity: .6; }
+.al-row-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.al-crit { display: flex; gap: 4px; flex-wrap: wrap; }
+.al-crit .chip { max-width: none; }
+.al-meta { display: flex; gap: 4px 12px; flex-wrap: wrap; }
+.al-badge { font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px; white-space: nowrap; }
+.al-voimassa { background: var(--brand-mint); color: var(--brand); }
+.al-vahvistamatta { background: #fdf1e3; color: #8a4b08; }
+.al-tauolla { background: var(--bg-2); color: var(--text-2); }
+.al-peruttu { background: var(--bg-2); color: var(--muted); text-decoration: line-through; }
+.al-heart { color: #c0452a; font-weight: 600; }
+.al-favs, .al-people, .al-top { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.al-favs li { display: flex; gap: 10px; align-items: center; min-width: 0; }
+.al-people li { display: flex; gap: 6px 10px; align-items: center; flex-wrap: wrap; }
+.al-top li { display: flex; justify-content: space-between; gap: 10px; }
+.al-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 10px; }
+.al-kpis > div { display: flex; flex-direction: column; gap: 2px; background: var(--bg-2); border-radius: 8px; padding: 8px 10px; }
+.al-kpis .sl-num { font-size: 20px; }
+.al-hint { margin: 0; }
+.sl-page > .al-overview { margin-top: 12px; }
