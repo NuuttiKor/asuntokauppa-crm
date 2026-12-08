@@ -28,28 +28,34 @@ npm run dev                            # http://localhost:5173
 ## Käyttöönotto Cloudflaressa (kerran)
 
 Komentoriviä ei tarvita: tietokanta luodaan ensimmäisessä julkaisussa ja taulut päivittyvät automaattisesti.
+CRM toimii Cloudflaren omassa osoitteessa `https://asuntokauppa-crm.ap-kodit.workers.dev`
+(asuntokauppa.com pysyy Domainhotellissa). Tee kaikki askeleet **samalla Cloudflare-tilillä**, jolla Worker on.
 
-1. **Julkaisu GitHubista:** *Workers & Pages → Create → Import a repository* → valitse `asuntokauppa-crm`.
+1. **Julkaisu GitHubista:** *Workers & Pages → Create → Import a repository* → `asuntokauppa-crm`.
    Build command `npm run build`, deploy command `npx wrangler deploy`. Jokainen `main`-haaraan
    yhdistetty muutos julkaistaan automaattisesti.
-2. **Oma osoite:** Workerin *Settings → Domains & Routes → Add → Custom domain* → `crm.asuntokauppa.com`.
-3. **Kirjautuminen:** *Zero Trust → Settings → Authentication → Login methods → Add → Google*.
-   Sitten *Zero Trust → Access → Applications → Add → Self-hosted*, osoite `crm.asuntokauppa.com`,
-   sääntö *Allow* + työntekijöiden sähköpostit. Lisää toinen sovellus polulle
-   `crm.asuntokauppa.com/api/ingest` säännöllä *Bypass / Everyone*, jotta WordPress pääsee lähettämään tietoja.
-4. **Asetukset Workeriin:** *Settings → Variables and Secrets*:
-   - `ACCESS_TEAM_DOMAIN` = tiimin osoite, esim. `asuntokauppa.cloudflareaccess.com` (Zero Trust → Settings)
-   - `ACCESS_AUD` = Access-sovelluksen *Application Audience (AUD) Tag*
+2. **Kirjautumistapa:** *Zero Trust → Settings → Authentication → Login methods → Add → Google*.
+3. **Lukitse Worker:** Workerin *Access*-välilehti → *Protect this Worker behind Access*.
+   Muokkaa syntyneen Access-sovelluksen sääntö (*Zero Trust → Access → Applications*):
+   *Allow* + työntekijöiden sähköpostiosoitteet. Tämä suojaa myös workers.dev-osoitteen ja esikatselut.
+4. **Aukko WordPressille:** *Zero Trust → Access → Applications → Add → Self-hosted*,
+   osoite `asuntokauppa-crm.ap-kodit.workers.dev`, polku `api/ingest`, sääntö *Bypass → Everyone*.
+   Rajapinta tarkistaa silti oman tunnisteensa (`INGEST_TOKEN`).
+5. **Asetukset Workeriin:** *Settings → Variables and Secrets*:
+   - `ACCESS_TEAM_DOMAIN` = tiimin osoite, esim. `purple-surf-1e04.cloudflareaccess.com`
+   - `ACCESS_AUD` = kohdan 3 Access-sovelluksen *Application Audience (AUD) Tag* (sovelluksen tiedoissa)
    - `INGEST_TOKEN` (tyyppi *Secret*) = pitkä satunnainen merkkijono, sama arvo myöhemmin WordPressiin
-5. **Ensimmäinen kirjautuminen:** avaa `crm.asuntokauppa.com`. Ensimmäinen kirjautuja saa ylläpitäjän oikeudet.
-   Kun muut kirjautuvat, aseta heidän roolinsa Tiimi-sivulla.
+6. **Ensimmäinen kirjautuminen:** avaa osoite ja kirjaudu Googlella. Ensimmäinen kirjautuja saa ylläpitäjän
+   oikeudet. Kun muut kirjautuvat, aseta heidän roolinsa Tiimi-sivulla.
+
+Oman osoitteen (esim. `crm.asuntokauppa.com`) voi lisätä myöhemmin, jos domainin DNS siirretään Cloudflareen.
 
 ## Katselukertojen lähettäminen
 
 WordPress-lisäosa ilmoittaa kohdesivun katselut:
 
 ```
-POST https://crm.asuntokauppa.com/api/ingest/view
+POST https://asuntokauppa-crm.ap-kodit.workers.dev/api/ingest/view
 Authorization: Bearer <INGEST_TOKEN>
 Content-Type: application/json
 

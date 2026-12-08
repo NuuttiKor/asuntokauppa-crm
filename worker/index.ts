@@ -85,12 +85,12 @@ app.use("*", async (c, next) => {
     if (!c.env.ACCESS_TEAM_DOMAIN || !c.env.ACCESS_AUD) {
       throw new HttpError(
         401,
-        "Kirjautumista ei ole vielä otettu käyttöön. Ylläpitäjä: lisää Cloudflare Access ja asetukset ACCESS_TEAM_DOMAIN ja ACCESS_AUD (ohje README:ssä, askeleet 2–4).",
+        "Kirjautumista ei ole vielä otettu käyttöön. Ylläpitäjä: lisää Cloudflare Access ja asetukset ACCESS_TEAM_DOMAIN ja ACCESS_AUD (ohje README:ssä, askeleet 2–5).",
       );
     }
     const token = c.req.header("cf-access-jwt-assertion");
     if (!token) {
-      throw new HttpError(401, "Avaa CRM omasta osoitteestaan (esim. crm.asuntokauppa.com), jotta kirjautuminen toimii.");
+      throw new HttpError(401, "Kirjautumistietoa ei saatu. Ylläpitäjä: tarkista, että Workerin Access-välilehdellä on valittu \"Protect this Worker behind Access\".");
     }
     try {
       email = await verifyAccessJwt(token, c.env.ACCESS_TEAM_DOMAIN, c.env.ACCESS_AUD);
