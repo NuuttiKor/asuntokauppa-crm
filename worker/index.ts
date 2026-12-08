@@ -82,10 +82,10 @@ app.use("*", async (c, next) => {
   if (c.env.DEV_USER_EMAIL) {
     email = c.env.DEV_USER_EMAIL.toLowerCase();
   } else {
-    if (!c.env.ACCESS_TEAM_DOMAIN || !c.env.ACCESS_AUD) {
+    if (!c.env.ACCESS_TEAM_DOMAIN) {
       throw new HttpError(
         401,
-        "Kirjautumista ei ole vielä otettu käyttöön. Ylläpitäjä: lisää Cloudflare Access ja asetukset ACCESS_TEAM_DOMAIN ja ACCESS_AUD (ohje README:ssä, askeleet 2–5).",
+        "Kirjautumista ei ole vielä otettu käyttöön. Ylläpitäjä: aseta ACCESS_TEAM_DOMAIN (ohje README:ssä).",
       );
     }
     // Access lähettää tunnisteen otsakkeessa. Kun Worker on suojattu Workerin omalta Access-välilehdeltä
@@ -99,7 +99,7 @@ app.use("*", async (c, next) => {
       throw new HttpError(401, "Kirjautumistietoa ei saatu. Ylläpitäjä: tarkista, että Workerin Access-välilehdellä on valittu \"Protect this Worker behind Access\".");
     }
     try {
-      email = await verifyAccessJwt(token, c.env.ACCESS_TEAM_DOMAIN, c.env.ACCESS_AUD);
+      email = await verifyAccessJwt(token, c.env.ACCESS_TEAM_DOMAIN, c.env.ACCESS_AUD ?? "");
     } catch (e) {
       throw new HttpError(401, `Kirjautuminen epäonnistui: ${(e as Error).message}`);
     }
