@@ -41,9 +41,10 @@ CRM toimii Cloudflaren omassa osoitteessa `https://asuntokauppa-crm.ap-kodit.wor
 4. **Aukko WordPressille:** *Zero Trust → Access → Applications → Add → Self-hosted*,
    osoite `asuntokauppa-crm.ap-kodit.workers.dev`, polku `api/ingest`, sääntö *Bypass → Everyone*.
    Rajapinta tarkistaa silti oman tunnisteensa (`INGEST_TOKEN`).
-5. **Asetukset Workeriin:** *Settings → Variables and Secrets*:
-   - `ACCESS_TEAM_DOMAIN` = tiimin osoite, esim. `purple-surf-1e04.cloudflareaccess.com`
-   - `ACCESS_AUD` = kohdan 3 Access-sovelluksen *Application Audience (AUD) Tag* (sovelluksen tiedoissa)
+5. **Asetukset Workeriin:** *Settings → Variables and Secrets* (huom. ei *Build*-asetusten muuttujat):
+   - `ACCESS_TEAM_DOMAIN` on valmiiksi `wrangler.jsonc`:ssä (`purple-surf-1e04.cloudflareaccess.com`).
+   - `ACCESS_AUD` (suositeltu) = kohdan 3 Access-sovelluksen *Application Audience (AUD) Tag*. Ilman sitä
+     CRM hyväksyy minkä tahansa saman Zero Trust -tiimin Access-sovelluksen kirjautumisen.
    - `INGEST_TOKEN` (tyyppi *Secret*) = pitkä satunnainen merkkijono, sama arvo myöhemmin WordPressiin
 6. **Ensimmäinen kirjautuminen:** avaa osoite ja kirjaudu Googlella. Ensimmäinen kirjautuja saa ylläpitäjän
    oikeudet. Kun muut kirjautuvat, aseta heidän roolinsa Tiimi-sivulla.
