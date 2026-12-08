@@ -88,7 +88,13 @@ app.use("*", async (c, next) => {
         "Kirjautumista ei ole vielä otettu käyttöön. Ylläpitäjä: lisää Cloudflare Access ja asetukset ACCESS_TEAM_DOMAIN ja ACCESS_AUD (ohje README:ssä, askeleet 2–5).",
       );
     }
-    const token = c.req.header("cf-access-jwt-assertion");
+    // Access lähettää tunnisteen otsakkeessa. Kun Worker on suojattu Workerin omalta Access-välilehdeltä
+    // ja käyttää staattisia tiedostoja, otsake voi puuttua, joten luetaan myös selaimen CF_Authorization-eväste.
+    const cookieToken = (c.req.header("cookie") ?? "")
+      .split(/;\s*/)
+      .find((p) => p.startsWith("CF_Authorization="))
+      ?.slice("CF_Authorization=".length);
+    const token = c.req.header("cf-access-jwt-assertion") || cookieToken;
     if (!token) {
       throw new HttpError(401, "Kirjautumistietoa ei saatu. Ylläpitäjä: tarkista, että Workerin Access-välilehdellä on valittu \"Protect this Worker behind Access\".");
     }
