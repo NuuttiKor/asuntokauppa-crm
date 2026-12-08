@@ -86,7 +86,7 @@
 .mk-sub { font-size: 12px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; margin: 10px 0 0; }
 .mk-sub-head { margin: 0; }
 .mk-sub-head .mk-sub { margin-top: 10px; }
-.mk-kpis { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
+.mk-kpis { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
 .mk-kpi { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); min-width: 0; }
 .mk-kpi-val { font-size: 17px; font-weight: 700; color: var(--accent); }
 .mk-kpi-input { border: 0; padding: 0; font-size: 15px; font-weight: 600; color: var(--accent); width: 100%; background: transparent; }
@@ -104,6 +104,11 @@
 .mk-status-select.mk-st-kaynnissa { background: var(--st); color: #fff; }
 .mk-status-select.mk-st-kaynnissa option, .mk-send-lahetetty option { color: var(--text); }
 .mk-channel-sum { padding: 0 6px 2px 22px; }
+.mk-channel-note { grid-column: 1 / -1; font-size: 13px; color: var(--text-2); line-height: 1.5; }
+.mk-channel-stats { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 13px; }
+.mk-channel-stats b { font-weight: 700; color: var(--text); }
+.mk-group-help { margin: -4px 0 2px; }
+.mk-cell-auto { cursor: default; }
 .mk-channel-edit { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; padding: 8px 4px 4px 22px; }
 .mk-field { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--muted); min-width: 0; }
 .mk-field input, .mk-field select, .mk-field textarea { color: var(--text); font-size: 14px; background: var(--panel); }
@@ -191,7 +196,6 @@
   .mk-kpi-row-3 .big { font-size: 17px; }
   .mk-two, .mk-email { grid-template-columns: minmax(0, 1fr); }
   .mk-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .mk-kpis > :last-child { grid-column: 1 / -1; }
   .mk-board { grid-template-columns: minmax(0, 1fr); }
   .tabs.mk-board-tabs { display: flex; }
   .mk-col { display: none; background: transparent; border: 0; padding: 0; }

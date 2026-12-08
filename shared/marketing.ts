@@ -56,7 +56,39 @@ export interface ChannelRow {
   synced_at: string | null;
   updated_by: number | null;
   updated_at: string;
+  /** Tila lasketaan CRM:n omasta datasta (sivusto, mainostilit, sähköpostilista), eikä sitä valita käsin. */
+  auto_locked?: boolean;
 }
+
+/**
+ * Kanavan automaattisesti päätelty tilanne. CRM tietää itse:
+ * - Verkkosivu: kohteen tila ja julkaisu sivustolla, katselut WP-lisäosasta
+ * - Meta, Google Ads, ChatGPT Ads: kulut, klikit ja tila mainostileiltä (kun kampanja on kytketty kohteeseen)
+ * - Sähköpostilista: lähetykset CRM:n listajonosta ja uutiskirjeklikit ActiveCampaignista
+ * - Kaikki kanavat: yhteydenotot liidien lähteestä (utm, mainosklikki, viittaava sivu)
+ * Etuovi, Oikotie ja orgaaninen some merkitään edelleen käsin.
+ */
+export interface ChannelAuto {
+  /** Tila päätelty datasta. Kun locked on true, käsin valittua tilaa ei käytetä. */
+  status: ChannelStatus;
+  locked: boolean;
+  start_date: string | null;
+  end_date: string | null;
+  /** Kohdesivun katselut (Verkkosivu). */
+  views: number | null;
+  views_7d: number | null;
+  /** Uutiskirjeen linkkiklikit tähän kohteeseen (Sähköpostilista). */
+  clicks: number | null;
+  /** CRM:n liidit, joiden lähde on tämä kanava. */
+  leads: number;
+  /** Lyhyt selitys, mistä tila tulee. */
+  note: string;
+}
+
+/** Kanavat, joiden tilan CRM päättelee aina itse. Mainoskanavat lukittuvat, kun mainostililtä tulee kohteelle dataa. */
+export const ALWAYS_AUTO_CHANNELS: Channel[] = ["website", "email"];
+/** Kanavat, joiden tila merkitään käsin (portaalien luvut tulevat myöhemmin). */
+export const MANUAL_CHANNELS: Channel[] = ["etuovi", "oikotie", "some"];
 
 export interface MarketingPlan {
   property_id: number;
@@ -243,4 +275,13 @@ export interface MarketingOverview {
     views_7d: number;
     views_prev_7d: number;
   };
+}
+
+/** Automaattisten kanavien tilat selkokielellä (esim. verkkosivulla "Käynnissä" = "Sivustolla"). */
+const AUTO_STATUS_LABELS: Partial<Record<Channel, Partial<Record<ChannelStatus, string>>>> = {
+  website: { ei: "Ei sivustolla", suunnitteilla: "Ei vielä sivustolla", valmis: "Tulossa sivustolle", kaynnissa: "Sivustolla", paattynyt: "Myynti päättynyt" },
+  email: { ei: "Ei tarjottu", suunnitteilla: "Ehdolla listalle", valmis: "Valittu lähetykseen", kaynnissa: "Lähetetty", paattynyt: "Lähetetty aiemmin" },
+};
+export function channelStatusLabel(channel: Channel, status: ChannelStatus, locked = false): string {
+  return (locked && AUTO_STATUS_LABELS[channel]?.[status]) || CHANNEL_STATUS_LABELS[status];
 }

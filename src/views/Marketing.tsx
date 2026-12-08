@@ -13,7 +13,7 @@ import {
 import { PROPERTY_STATUS_LABELS, type Property, type PropertyStatus } from "../../shared/constants";
 import {
   CHANNELS, CHANNEL_LABELS, CHANNEL_SHORT, CHANNEL_STATUSES, CHANNEL_STATUS_LABELS, EMAIL_QUEUE_LABELS,
-  EMAIL_SEND_LABELS, EMAIL_SEND_STATUSES, EVENT_TYPES, EVENT_TYPE_LABELS, PAID_CHANNELS,
+  EMAIL_SEND_LABELS, EMAIL_SEND_STATUSES, EVENT_TYPES, EVENT_TYPE_LABELS, PAID_CHANNELS, channelStatusLabel,
   type CalendarItem, type ChannelRow, type ChannelStatus, type EmailQueueItem, type EmailSend, type EmailSendStatus,
   type EventType, type MarketingAlert, type MarketingEvent, type MarketingOverview, type PropertyMarketingSummary,
 } from "../../shared/marketing";
@@ -218,7 +218,7 @@ function ChannelsTab() {
           ))}
         </div>
       </div>
-      <p className="muted small mk-help">Vaihda kanavan tila suoraan taulukosta. Päivät, budjetit ja luvut kirjataan kohteen sivulla (Markkinointi-osio).</p>
+      <p className="muted small mk-help">Verkkosivu, sähköpostilista ja mainostileihin kytketyt kampanjat päivittyvät automaattisesti. Muiden kanavien tilan voi vaihtaa suoraan taulukosta.</p>
       {visible.length === 0 ? <EmptyState title="Ei kohteita valituilla tiloilla" /> : (
         <div className="mk-matrix-wrap">
           <table className="mk-matrix">
@@ -233,7 +233,15 @@ function ChannelsTab() {
                 <tr key={p.id}>
                   <th><Link to={`/kohteet/${p.id}`} className="mk-matrix-prop"><span className={`dot dot-${p.status}`} />{p.title}</Link></th>
                   {CHANNELS.map((ch) => {
-                    const st = get(p.id, ch)?.status ?? "ei";
+                    const r = get(p.id, ch);
+                    const st = r?.status ?? "ei";
+                    if (r?.auto_locked) return (
+                      <td key={ch}>
+                        <span className={`mk-cell mk-cell-auto mk-st-${st}`} title={`${CHANNEL_LABELS[ch]}: päivittyy automaattisesti`}>
+                          {st === "ei" && ch !== "website" ? "–" : channelStatusLabel(ch, st, true)}
+                        </span>
+                      </td>
+                    );
                     return (
                       <td key={ch}>
                         <label className={`mk-cell mk-st-${st}`}>

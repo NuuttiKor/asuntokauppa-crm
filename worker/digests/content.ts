@@ -3,7 +3,8 @@
 // ja näyttöjen määrät, tulevat näytöt, markkinointikanavat ja vastuuhenkilön oma viesti.
 import { computeLeadScore, type ScoreEvent } from "../scoring";
 import { LEAD_STAGE_LABELS, type LeadStage } from "../../shared/leads";
-import { CHANNEL_LABELS, type Channel } from "../../shared/marketing";
+import { CHANNEL_LABELS, type Channel, type ChannelRow } from "../../shared/marketing";
+import { autoChannels, mergeChannels } from "../marketingAuto";
 import type { User } from "../../shared/constants";
 
 export const CRM_URL_DEFAULT = "https://asuntokauppa-crm.ap-kodit.workers.dev";
@@ -302,7 +303,11 @@ export async function buildSeller(db: D1Database, propertyId: number, message: s
     ).bind(p.id, end).first<{ n: number; visitors: number }>(),
     db.prepare("SELECT date, start_time, end_time, kind FROM showings WHERE property_id = ? AND status = 'suunniteltu' AND date >= ? AND date <= ? ORDER BY date, start_time")
       .bind(p.id, today, addDays(today, 21)).all<{ date: string; start_time: string | null; end_time: string | null; kind: string }>(),
-    db.prepare("SELECT channel FROM marketing_channels WHERE property_id = ? AND status = 'kaynnissa' ORDER BY channel").bind(p.id).all<{ channel: string }>(),
+    // Käynnissä olevat kanavat samoin kuin kohteen sivulla: verkkosivu, sähköposti ja mainostilit päätellään datasta.
+    Promise.all([
+      db.prepare("SELECT * FROM marketing_channels WHERE property_id = ?").bind(p.id).all<ChannelRow>(),
+      autoChannels(db, [p.id]),
+    ]).then(([rows, a]) => ({ results: mergeChannels(p.id, rows.results, a.auto.get(p.id)).filter((r) => r.status === "kaynnissa") })),
   ]);
 
   const v = views?.n ?? 0, vp = viewsPrev?.n ?? 0;

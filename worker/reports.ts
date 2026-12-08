@@ -3,6 +3,8 @@
 // leads, calls, visitors, visitor_events, property_views, properties, marketing_channels, marketing_events, activity_log.
 // Ainoa oma taulu on report_targets (kuukausitavoitteet), jonka muutokset kirjataan tekijän nimellä.
 import { Hono } from "hono";
+import { autoChannels, mergeChannels } from "./marketingAuto";
+import type { ChannelRow } from "../shared/marketing";
 import type { Context } from "hono";
 import type { User, PropertyStatus } from "../shared/constants";
 import { LEAD_STAGES, LEAD_STAGE_LABELS, type LeadStage } from "../shared/leads";
@@ -128,7 +130,7 @@ function parseJson<T>(s: unknown): T | null {
 // Datan haku
 // ---------------------------------------------------------------------------
 
-type LeadRow = {
+export type LeadRow = {
   id: number; contact_id: number | null; property_id: number | null; stage: LeadStage; source: string; utm: string | null;
   owner_id: number | null; lost_reason: string | null; next_action_date: string | null; created_by: number | null;
   created_at: string; updated_at: string; closed_at: string | null;
@@ -186,7 +188,7 @@ const maxReached = (l: LeadRow, changes: StageChange[]) =>
   Math.max(-1, ...stageSpans(l, changes).filter((s) => s.stage !== "menetetty").map((s) => STAGE_IDX[s.stage]));
 
 /** Liitetään liideihin kanava. Jos liidillä ei ole kampanjatietoa, käytetään henkilön ensimmäisen sivustokäynnin lähdettä. */
-async function leadChannels(db: D1Database, leads: LeadRow[]): Promise<Map<number, { channel: ReportChannel; utm: Record<string, string> | null }>> {
+export async function leadChannels(db: D1Database, leads: LeadRow[]): Promise<Map<number, { channel: ReportChannel; utm: Record<string, string> | null }>> {
   const out = new Map<number, { channel: ReportChannel; utm: Record<string, string> | null }>();
   const needVisitor = [...new Set(leads.filter((l) => !l.utm && l.contact_id).map((l) => l.contact_id!))];
   const visitorInfo = new Map<number, { utm: Record<string, string> | null; ref: string | null }>();
@@ -819,9 +821,14 @@ reports.get("/properties/:id", async (c) => {
   for (const r of callRows) if (!r.lead_id) chGet(classifyChannel(parseJson(r.first_utm), r.ref, "puhelu")).calls++;
   for (const v of vis) chGet(classifyChannel(parseJson(v.first_utm), v.ref, "lomake")).visitors++;
 
-  const { results: marketing } = await db.prepare(
-    "SELECT channel, status, spend_eur AS spend, impressions, clicks, leads FROM marketing_channels WHERE property_id = ? AND status <> 'ei' ORDER BY channel",
-  ).bind(id).all<PropertyReport["marketing"][number]>();
+  const [{ results: storedChannels }, autoCh] = await Promise.all([
+    db.prepare("SELECT * FROM marketing_channels WHERE property_id = ?").bind(id).all<ChannelRow>(),
+    autoChannels(db, [id]),
+  ]);
+  const marketing: PropertyReport["marketing"] = mergeChannels(id, storedChannels, autoCh.auto.get(id))
+    .filter((r) => r.status !== "ei")
+    .sort((a, b) => a.channel.localeCompare(b.channel))
+    .map((r) => ({ channel: r.channel, status: r.status, spend: r.spend_eur, impressions: r.impressions, clicks: r.clicks, leads: r.leads }) as PropertyReport["marketing"][number]);
   const { results: events } = await db.prepare(
     "SELECT date, type, title FROM marketing_events WHERE property_id = ? ORDER BY date DESC LIMIT 30",
   ).bind(id).all<PropertyReport["events"][number]>();
