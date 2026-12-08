@@ -128,6 +128,7 @@ export function ContactDetail({ id }: { id: number }) {
               <span>{c.marketing_ok ? "Saa lähettää markkinointia" : "Ei markkinointia"}</span>
             </label>
           </div>
+          <AcInfo tags={c.ac_tags} lists={c.ac_lists} />
           {v.length > 0 && (
             <div className="prop">
               <span className="prop-label">Sivustolla</span>
@@ -144,6 +145,24 @@ export function ContactDetail({ id }: { id: number }) {
         </aside>
       </div>
       {newLead && <NewLeadModal onClose={() => setNewLead(false)} defaults={{ contact: { id: c.id, name: c.name } }} />}
+    </div>
+  );
+}
+
+// ActiveCampaignista tuodut listat ja tunnisteet (migraatio 0800_ac_tuonti.sql)
+function AcInfo({ tags, lists }: { tags?: string | null; lists?: string | null }) {
+  const parse = <T,>(s?: string | null): T[] => { try { return s ? (JSON.parse(s) as T[]) : []; } catch { return []; } };
+  const t = parse<string>(tags);
+  const l = parse<{ id: string; name: string; status: number }>(lists);
+  if (!t.length && !l.length) return null;
+  const STATUS: Record<number, string> = { 0: "vahvistamatta", 1: "tilaaja", 2: "peruttu", 3: "palautui" };
+  return (
+    <div className="prop">
+      <span className="prop-label">ActiveCampaign</span>
+      <div className="small" style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
+        {l.map((x) => <span key={x.id} className="chip" title={STATUS[x.status] ?? ""}>{x.name}{x.status === 1 ? "" : ` (${STATUS[x.status] ?? "ei aktiivinen"})`}</span>)}
+        {t.map((x) => <span key={x} className="chip muted">#{x}</span>)}
+      </div>
     </div>
   );
 }

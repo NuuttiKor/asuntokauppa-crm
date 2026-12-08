@@ -38,6 +38,8 @@ export interface Contact {
   owner_id: number | null;
   marketing_ok: number;
   ac_contact_id: string | null;
+  ac_tags?: string | null;   // JSON-taulukko ActiveCampaignin tunnisteista (tuonti)
+  ac_lists?: string | null;  // JSON: [{ id, name, status }] ActiveCampaignin listat (1 = aktiivinen)
   source: string | null;
   created_by: number | null;
   created_at: string;

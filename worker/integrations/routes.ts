@@ -8,6 +8,7 @@ import { ISSUE_STATUSES, type User } from "../../shared/constants";
 import { acConfig } from "./activecampaign";
 import { normalizeEmail, normalizePhone, safeEqual } from "./util";
 import { recordEmailEvent } from "../mdata/email";
+import { AC_CONTACT_EVENTS, AC_IMPORT_PAGE, fetchAcTotal, acWebhookContact, applyAcPeople, fetchAcLists, fetchAcPage } from "./acImport";
 
 type Env = {
   DB: D1Database;
@@ -260,6 +261,68 @@ routes.post("/import/contacts", async (c) => {
 });
 
 // ---------------------------------------------------------------------------
+// ActiveCampaign → CRM: yhteystietojen tuonti napista (vain ylläpitäjä).
+// Selain kutsuu import-reittiä toistuvasti next_cursor-arvolla, kunnes done = true.
+// ---------------------------------------------------------------------------
+
+async function readState(db: D1Database, key: string) {
+  return db.prepare("SELECT value, updated_at FROM integration_state WHERE key = ?").bind(key).first<{ value: string | null; updated_at: string }>();
+}
+async function writeState(db: D1Database, key: string, value: string) {
+  await db.prepare(
+    `INSERT INTO integration_state (key, value, updated_at) VALUES (?, ?, ?)
+     ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
+  ).bind(key, value, nowIso()).run();
+}
+
+routes.get("/integrations/activecampaign/lists", async (c) => {
+  const cfg = acConfig(c.env as never);
+  const last = await readState(c.env.DB, "ac.import");
+  const imported = await c.env.DB.prepare("SELECT COUNT(*) AS n FROM contacts WHERE source = 'activecampaign'").first<{ n: number }>();
+  const base = { configured: !!cfg, last_import: last?.value ? JSON.parse(last.value) : null, imported: imported?.n ?? 0 };
+  if (!cfg) return c.json({ ...base, lists: [], total: null });
+  try {
+    const [lists, page] = await Promise.all([fetchAcLists(cfg), fetchAcTotal(cfg).catch(() => null)]);
+    return c.json({ ...base, lists, total: page });
+  } catch (e) {
+    return c.json({ ...base, lists: [], total: null, error: (e as Error).message });
+  }
+});
+
+routes.post("/integrations/activecampaign/import", async (c) => {
+  const me = c.get("user");
+  if (!me.is_admin) return fail(c, 403, "Vain ylläpitäjä voi tuoda tietoja");
+  const cfg = acConfig(c.env as never);
+  if (!cfg) return fail(c, 400, "ActiveCampaignin AC_API_URL ja AC_API_KEY puuttuvat Cloudflaresta");
+  const body = await c.req.json<{ cursor?: string | null; list_id?: string | null; mode?: string; started_at?: string }>().catch(() => null);
+  if (!body) return fail(c, 400, "Runkoa ei voitu lukea");
+  const mode = body.mode === "changed" ? "changed" : "all";
+  const listId = str(body.list_id, 20);
+  const cursor = str(body.cursor, 20);
+  const startedAt = str(body.started_at, 40) ?? nowIso();
+  let updatedAfter: string | null = null;
+  if (mode === "changed") {
+    const last = await readState(c.env.DB, "ac.import");
+    const prev = last?.value ? (JSON.parse(last.value) as { started_at?: string }) : null;
+    if (!prev?.started_at) return fail(c, 400, "Tee ensin täysi tuonti");
+    // Pieni varmuusmarginaali kellojen erojen varalle.
+    updatedAfter = new Date(Date.parse(prev.started_at) - 10 * 60e3).toISOString();
+  }
+  let page;
+  try {
+    page = await fetchAcPage(cfg, { cursor, listId, updatedAfter });
+  } catch (e) {
+    return c.json({ error: (e as Error).message }, 502);
+  }
+  const r = await applyAcPeople(c.env.DB, page.people, me.id, "ActiveCampaign-tuonti");
+  const done = page.people.length < AC_IMPORT_PAGE || !page.lastId;
+  if (done) {
+    await writeState(c.env.DB, "ac.import", JSON.stringify({ started_at: startedAt, finished_at: nowIso(), by: me.name, mode, list_id: listId }));
+  }
+  return c.json({ ...r, processed: page.people.length, total: page.total, next_cursor: done ? null : page.lastId, done, started_at: startedAt });
+});
+
+// ---------------------------------------------------------------------------
 // ActiveCampaignin webhook: POST /api/ingest/activecampaign?token=<INGEST_TOKEN>
 // AC lähettää lomakemuotoisen rungon (type=unsubscribe&contact[email]=...).
 // Ei Access-kirjautumista; suojattu INGEST_TOKEN-tunnisteella.
@@ -290,6 +353,8 @@ routes.post("/ingest/activecampaign", async (c) => {
   const email = normalizeEmail(fields["contact[email]"] ?? fields.email);
   // Uutiskirjeen avaukset ja linkkiklikit henkilön kortille ja lämpöpisteisiin (worker/mdata/email.ts)
   if (type === "open" || type === "click") return c.json(await recordEmailEvent(c.env.DB, type, fields));
+  // Uusi tilaaja, muuttuneet tiedot tai tunnisteet: päivitetään henkilö CRM:ään (worker/integrations/acImport.ts)
+  if (AC_CONTACT_EVENTS.has(type)) return c.json(await acWebhookContact(c.env as never, type, fields));
   if (type !== "unsubscribe") return c.json({ ok: true, ignored: type || "tuntematon" });
   if (!email) return c.json({ ok: true, matched: 0 });
 

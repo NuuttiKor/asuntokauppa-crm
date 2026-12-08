@@ -3,6 +3,7 @@ import { api } from "../../api";
 import { useStore } from "../../store";
 import { fmtRelative } from "../../components/ui";
 import { MarketingIntegrations } from "../mdata/MarketingIntegrations";
+import { AcImportBox } from "./AcImport";
 
 // Integraatioiden tila. Palvelin palauttaa vain totuusarvoja ja lukuja, ei salaisuuksien arvoja.
 interface StatusResponse {
@@ -146,7 +147,7 @@ export function StatusPage() {
           steps={[
             <>Kirjaudu ActiveCampaigniin ja avaa <b>Settings → Developer</b>. Sivulla näkyvät <i>URL</i> (esim. <code>https://yritys.api-us1.com</code>) ja <i>Key</i>.</>,
             <>{VARS_STEP} Lisää kolme muuttujaa: <code>AC_API_URL</code> (tyyppi <b>Text</b>) = URL, <code>AC_API_KEY</code> (tyyppi <b>Secret</b>) = Key ja halutessasi <code>AC_LIST_ID</code> (Text) = markkinointilistan numero. Numero näkyy, kun avaat listan kohdasta <b>Lists</b>: osoiterivillä <code>listid=…</code>. Paina <b>Deploy</b>.</>,
-            <>Peruutukset takaisin CRM:ään: ActiveCampaignissa <b>Settings → Developer → Manage Webhooks → Add</b>. Osoitteeksi <code>{CRM_URL}/api/ingest/activecampaign?token=</code> ja perään INGEST_TOKEN-arvo. Valitse tapahtumiksi <b>Unsubscribes</b>, <b>Opens</b> ja <b>Clicks a link</b> (avaukset ja klikit näkyvät henkilön kortilla ja nostavat lämpöpisteitä) ja lähteiksi kaikki. Jos webhook on jo olemassa, avaa se ja lisää ruksit.</>,
+            <>Peruutukset takaisin CRM:ään: ActiveCampaignissa <b>Settings → Developer → Manage Webhooks → Add</b>. Osoitteeksi <code>{CRM_URL}/api/ingest/activecampaign?token=</code> ja perään INGEST_TOKEN-arvo. Valitse tapahtumiksi <b>Unsubscribes</b>, <b>Opens</b> ja <b>Clicks a link</b> (avaukset ja klikit näkyvät henkilön kortilla ja nostavat lämpöpisteitä) sekä <b>Subscribes</b>, <b>Contact Updates</b>, <b>Contact Tag Added</b> ja <b>Contact Tag Removed</b> (uudet tilaajat ja muutokset tulevat CRM:ään itsestään). Lähteiksi kaikki. Jos webhook on jo olemassa, avaa se ja lisää ruksit.</>,
             <>Tallenna jokin henkilö CRM:ssä. <i>Viimeisin synkronointi</i> päivittyy tälle kortille muutamassa sekunnissa.</>,
           ]}>
           <Metric label="API-osoite ja avain" value={ac.configured ? "Asetettu" : !ac.api_url_set && !ac.api_key_set ? "Puuttuu" : !ac.api_url_set ? "AC_API_URL puuttuu" : "AC_API_KEY puuttuu"} warn={!ac.configured} />
@@ -159,6 +160,7 @@ export function StatusPage() {
               <span>{ac.last_error.message}</span>
             </div>
           )}
+          <AcImportBox />
           <p className="muted small integ-note">
             Henkilöt, joilla on sähköposti, siirtyvät tunnisteilla <code>asuntokauppa-crm</code> ja <code>crm-ostaja</code>/<code>crm-myyja</code>.
             Listalle liitetään vain markkinointiluvan antaneet. Liideistä lisätään lähde-, kaupunki- ja vaihetunnisteet.

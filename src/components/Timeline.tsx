@@ -31,6 +31,7 @@ export function useDescribeChange() {
     if (field === "description") return "päivitti kuvauksen";
     if (field === "message") return "päivitti viestin";
     if (field === "notes") return "päivitti muistiinpanot";
+    if (field === "lahde") return `lähde: ${String(to)}`;
     if (field === "crm_fields") return "palautti kentät seuraamaan sivuston lähdettä";
     if (field === "web_published") return to ? "julkaisi kohteen verkkosivuille" : "piilotti kohteen verkkosivuilta";
     if (field === "marketing_ok") return to ? "antoi markkinointiluvan" : "poisti markkinointiluvan";
@@ -110,7 +111,9 @@ export function Timeline({ entityType, entityId, refreshKey }: { entityType: "is
                 <strong>{userName(it.a.user_id)}</strong>{" "}
                 {it.a.action === "created" && ({ issue: "loi tehtävän", property: "loi kohteen", lead: "loi liidin", contact: "lisäsi henkilön" }[entityType])}
                 {it.a.action === "call_logged" && "kirjasi puhelun"}
-                {it.a.action === "imported" && "toi kohteen"}
+                {it.a.action === "imported" && (entityType === "contact"
+                  ? (it.a.changes?.source?.[1] === "activecampaign" ? "toi henkilön ActiveCampaignista" : "toi henkilön")
+                  : entityType === "issue" ? "toi tehtävän" : "toi kohteen")}
                 {it.a.action === "marketing" && String(it.a.changes?.kuvaus?.[1] ?? "päivitti markkinointia")}
                 {it.a.action === "updated" && it.a.changes &&
                   Object.entries(it.a.changes).map(([f, [, to]]) => describe(entityType, f, to)).join(", ")}
