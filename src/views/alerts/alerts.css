@@ -22,3 +22,11 @@
 .al-kpis .sl-num { font-size: 20px; }
 .al-hint { margin: 0; }
 .sl-page > .al-overview { margin-top: 12px; }
+
+/* Hakuvahti v2: kävijän lisätiedot ja yhteydenoton tila */
+.al-details { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
+.al-extra { background: #E6F0EB; color: #06402b; }
+.al-notes { margin: 0; padding: 8px 12px; border-left: 3px solid #9ad6a8; background: #f6faf7; border-radius: 0 8px 8px 0; white-space: pre-wrap; font-size: 13px; }
+.al-mode { font-size: 12px; font-weight: 600; color: #06402b; background: #E6F0EB; border-radius: 999px; padding: 2px 8px; }
+.al-mode-wait { background: #fff4d6; color: #7a5300; }
+.al-kpi-warn .sl-num { color: #b26b00; }

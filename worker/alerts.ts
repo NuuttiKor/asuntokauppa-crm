@@ -1,7 +1,9 @@
 // Hakuvahti ja suosikit.
 //
 // Sivusto (WP-lisäosa 4.46.0) → /api/ingest/alerts/* (Bearer INGEST_TOKEN, Access ohitetaan):
-//   POST /subscribe    kävijä tilaa hakuvahdin (henkilö luodaan tai löydetään sähköpostilla)
+//   POST /subscribe    kävijä tilaa hakuvahdin (henkilö luodaan tai löydetään sähköpostilla).
+//                      mode "henkilokohtainen" (4.47.0, Myytävät kohteet -sivu): voimaan heti, ei automaattisia
+//                      kohdeviestejä, vaan liidi myyjälle, joka ottaa yhteyttä kun sopiva kohde tulee myyntiin.
 //   POST /confirm      kävijä vahvisti tilauksen sähköpostin linkistä → voimassa, hakutoiveet henkilölle, AC
 //   POST /unsubscribe  peruutus viestin linkistä
 //   POST /favorite     suosikin lisäys/poisto (vain tilastosuostumuksella, kävijätunnisteella)
@@ -17,7 +19,7 @@ import type { Context, Next } from "hono";
 import type { User } from "../shared/constants";
 import {
   ALERT_FREQUENCIES, ALERT_MAX_PER_CONTACT, ALERT_MAX_PER_EMAIL, ALERT_STATUSES,
-  cleanCriteria, criteriaKey, criteriaSummary, matchesAlert,
+  cleanCriteria, cleanDetails, criteriaKey, criteriaSummary, detailsText, matchesAlert,
   type AlertCriteria, type AlertProperty, type AlertStatus, type AlertsOverview, type ContactAlerts, type FavoriteRow,
   type PropertyAlerts, type PropertyPerson, type SavedSearch,
 } from "../shared/alerts";
@@ -72,17 +74,28 @@ async function log(db: D1Database, userId: number | null, entityType: string, en
     .bind(userId, entityType, entityId, JSON.stringify({ kuvaus: [null, kuvaus] })).run();
 }
 
-type SearchRow = Omit<SavedSearch, "areas" | "property_types" | "sent_count" | "click_count"> & {
-  areas: string; property_types: string; token: string; sent_count?: number; click_count?: number;
+type SearchRow = Omit<SavedSearch, "areas" | "property_types" | "extras" | "sent_count" | "click_count"> & {
+  areas: string; property_types: string; extras: string | null; token: string; sent_count?: number; click_count?: number;
 };
 const parseList = (s: string | null | undefined): string[] => { try { const v = JSON.parse(s || "[]"); return Array.isArray(v) ? v.map(String) : []; } catch { return []; } };
-const toCriteria = (r: Pick<SearchRow, "areas" | "property_types" | "rooms_min" | "rooms_max" | "size_min" | "price_max">): AlertCriteria => ({
-  areas: parseList(r.areas), property_types: parseList(r.property_types),
-  rooms_min: r.rooms_min, rooms_max: r.rooms_max, size_min: r.size_min, price_max: r.price_max,
-});
+type CriteriaCols = Pick<SearchRow, "areas" | "property_types" | "rooms_min" | "rooms_max" | "size_min" | "price_max"> & {
+  price_min?: number | null; size_max?: number | null;
+};
+const toCriteria = (r: CriteriaCols): AlertCriteria => {
+  const c: AlertCriteria = {
+    areas: parseList(r.areas), property_types: parseList(r.property_types),
+    rooms_min: r.rooms_min, rooms_max: r.rooms_max, size_min: r.size_min, price_max: r.price_max,
+  };
+  if (r.price_min != null) c.price_min = r.price_min;
+  if (r.size_max != null) c.size_max = r.size_max;
+  return c;
+};
 const toSearch = (r: SearchRow): SavedSearch => {
   const { token: _t, visitor_id: _v, consent_text: _ct, ...rest } = r as SearchRow & { visitor_id?: unknown; consent_text?: unknown };
-  return { ...rest, ...toCriteria(r), sent_count: r.sent_count ?? 0, click_count: r.click_count ?? 0 };
+  return {
+    ...rest, ...toCriteria(r), price_min: r.price_min ?? null, size_max: r.size_max ?? null, extras: parseList(r.extras),
+    auto_email: r.auto_email ?? 1, lead_id: r.lead_id ?? null, sent_count: r.sent_count ?? 0, click_count: r.click_count ?? 0,
+  };
 };
 const summaryText = (c: AlertCriteria) => criteriaSummary(c).join(", ") || "kaikki kohteet";
 
@@ -163,11 +176,19 @@ alertsIngest.post("/subscribe", async (c) => {
     else { await db.prepare("INSERT INTO favorites (property_id, contact_id, created_at) VALUES (?, ?, ?)").bind(p.id, cid, ts).run(); favAdded++; }
   }
 
-  // Sama haku jo olemassa? Ei luoda kopiota.
+  const personal = b.mode === "henkilokohtainen";
+  const details = cleanDetails(b.details);
+  const key = criteriaKey(criteria);
   const { results: mine } = await db.prepare("SELECT * FROM saved_searches WHERE contact_id = ? AND status != 'peruttu' ORDER BY id")
     .bind(cid).all<SearchRow>();
-  const key = criteriaKey(criteria);
   const same = mine.find((r) => criteriaKey(toCriteria(r)) === key);
+
+  if (personal) {
+    const out = await personalSubscribe(c, { cid, criteria, details, frequency, newsletter, visitorId, same, count: mine.length, b, ts, favAdded });
+    return c.json({ ...out, contact_created: created, summary: criteriaSummary(criteria) }, out.existing ? 200 : 201);
+  }
+
+  // Sama haku jo olemassa? Ei luoda kopiota.
   if (same) {
     const status: AlertStatus = same.status === "tauolla" ? "voimassa" : same.status;
     await db.prepare("UPDATE saved_searches SET status = ?, frequency = ?, newsletter = MAX(newsletter, ?), updated_at = ? WHERE id = ?")
@@ -189,6 +210,110 @@ alertsIngest.post("/subscribe", async (c) => {
     + (favAdded ? `. Tallensi ${favAdded} suosikkia.` : ""));
   return c.json({ ok: true, token, status: "vahvistamatta", existing: false, contact_id: cid, contact_created: created, summary: criteriaSummary(criteria) }, 201);
 });
+
+const addWorkdays = (from: Date, n: number) => {
+  const d = new Date(from);
+  while (n > 0) { d.setUTCDate(d.getUTCDate() + 1); if (d.getUTCDay() !== 0 && d.getUTCDay() !== 6) n--; }
+  return d.toISOString().slice(0, 10);
+};
+
+/**
+ * Henkilökohtainen hakuvahti (Myytävät kohteet -sivu): voimassa heti, ei automaattisia kohdeviestejä.
+ * Toiveet kirjataan ostajan hakutoiveiksi (myyjän itse kirjaamia ei muuteta), ja myyjälle tulee liidi
+ * seuraavaksi toimenpiteeksi "soita". Kun sopiva kohde tulee myyntiin, se näkyy ostajaehdotuksissa ja kohteen sivulla.
+ */
+async function personalSubscribe(c: C, a: {
+  cid: number; criteria: AlertCriteria; details: ReturnType<typeof cleanDetails>; frequency: string; newsletter: number;
+  visitorId: string | null; same: SearchRow | undefined; count: number; b: Record<string, unknown>; ts: string; favAdded: number;
+}) {
+  const db = c.env.DB;
+  const { cid, criteria, ts } = a;
+  // Uusi lähetys samoilla ehdoilla: tyhjäksi jätetyt kentät eivät pyyhi aiemmin kerrottua.
+  const details = a.same ? {
+    extras: a.details.extras.length ? a.details.extras : parseList(a.same.extras),
+    notes: a.details.notes ?? a.same.notes, timeline: a.details.timeline ?? a.same.timeline,
+    financing: a.details.financing ?? a.same.financing, purpose: a.details.purpose ?? a.same.purpose,
+  } : a.details;
+  const summary = summaryText(criteria);
+  const info = detailsText(details);
+  let searchId: number;
+  let token: string;
+  let existing = false;
+  if (a.same) {
+    existing = true;
+    searchId = a.same.id;
+    token = a.same.token;
+    await db.prepare(
+      `UPDATE saved_searches SET status = 'voimassa', confirmed_at = COALESCE(confirmed_at, ?), auto_email = 0, newsletter = MAX(newsletter, ?),
+         extras = ?, notes = ?, timeline = ?, financing = ?, purpose = ?,
+         updated_at = ? WHERE id = ?`,
+    ).bind(ts, a.newsletter, JSON.stringify(details.extras), details.notes, details.timeline, details.financing, details.purpose, ts, searchId).run();
+  } else {
+    if (a.count >= ALERT_MAX_PER_CONTACT) fail(409, `Sinulla on jo ${ALERT_MAX_PER_CONTACT} hakuvahtia. Ota meihin yhteyttä, niin päivitämme toiveesi.`);
+    token = randomToken();
+    const row = await db.prepare(
+      `INSERT INTO saved_searches (contact_id, token, status, frequency, areas, property_types, rooms_min, rooms_max, size_min, size_max,
+         price_min, price_max, extras, notes, timeline, financing, purpose, auto_email, newsletter, source, page_url, visitor_id, consent_text,
+         confirmed_at, created_at, updated_at)
+       VALUES (?, ?, 'voimassa', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, 'sivusto', ?, ?, ?, ?, ?, ?) RETURNING id`,
+    ).bind(cid, token, a.frequency, JSON.stringify(criteria.areas), JSON.stringify(criteria.property_types),
+      criteria.rooms_min, criteria.rooms_max, criteria.size_min, criteria.size_max ?? null, criteria.price_min ?? null, criteria.price_max,
+      JSON.stringify(details.extras), details.notes, details.timeline, details.financing, details.purpose, a.newsletter,
+      clip(a.b.page_url, 1000), a.visitorId, clip(a.b.consent_text, 500), ts, ts, ts).first<{ id: number }>();
+    searchId = row!.id;
+  }
+  if (a.newsletter) await db.prepare("UPDATE contacts SET marketing_ok = 1, updated_at = ? WHERE id = ? AND marketing_ok = 0").bind(ts, cid).run();
+
+  // Ostajan hakutoiveet: uusi tai sivuston aiemmin kirjaama päivitetään, myyjän kirjaamaa ei kosketa.
+  const wishes = ["Hakuvahti sivustolla", info].filter(Boolean).join("\n").slice(0, 3000);
+  const prof = await db.prepare(
+    `INSERT INTO buyer_profiles (contact_id, active, areas, property_types, rooms_min, rooms_max, size_min, size_max, price_min, price_max,
+       timeline, financing, wishes, updated_by, updated_at)
+     VALUES (?1, 1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, NULL, ?13)
+     ON CONFLICT(contact_id) DO UPDATE SET active = 1, areas = excluded.areas, property_types = excluded.property_types,
+       rooms_min = excluded.rooms_min, rooms_max = excluded.rooms_max, size_min = excluded.size_min, size_max = excluded.size_max,
+       price_min = excluded.price_min, price_max = excluded.price_max, timeline = excluded.timeline, financing = excluded.financing,
+       wishes = excluded.wishes, updated_at = excluded.updated_at
+     WHERE buyer_profiles.updated_by IS NULL`,
+  ).bind(cid, JSON.stringify(criteria.areas), JSON.stringify(criteria.property_types), criteria.rooms_min, criteria.rooms_max,
+    criteria.size_min, criteria.size_max ?? null, criteria.price_min ?? null, criteria.price_max, details.timeline, details.financing, wishes, ts).run();
+
+  // Liidi myyjälle. Jos saman hakuvahdin liidi on yhä auki, päivitetään se eikä tehdä toista.
+  const open = a.same?.lead_id
+    ? await db.prepare("SELECT id FROM leads WHERE id = ? AND stage NOT IN ('kauppa','menetetty')").bind(a.same.lead_id).first<{ id: number }>()
+    : null;
+  const message = [`Hakuvahti: ${summary}`, info].filter(Boolean).join("\n").slice(0, 5000);
+  const nextDate = addWorkdays(new Date(), 1);
+  let leadId: number;
+  if (open) {
+    leadId = open.id;
+    await db.prepare("UPDATE leads SET message = ?, updated_at = ? WHERE id = ?").bind(message, ts, leadId).run();
+    await log(db, null, "lead", leadId, "päivitti hakuvahdin toiveet sivustolla");
+  } else {
+    const lead = await db.prepare(
+      `INSERT INTO leads (contact_id, property_id, stage, source, title, message, owner_id, next_action, next_action_date, created_by)
+       VALUES (?, NULL, 'uusi', 'lomake', ?, ?, NULL, ?, ?, NULL) RETURNING id`,
+    ).bind(cid, `Hakuvahti: ${summary}`.slice(0, 200), message, "Soita ja kartoita toiveet, tarjoa sopivia kohteita henkilökohtaisesti", nextDate)
+      .first<{ id: number }>();
+    leadId = lead!.id;
+    await db.prepare("INSERT INTO activity_log (user_id, entity_type, entity_id, action) VALUES (NULL, 'lead', ?, 'created')").bind(leadId).run();
+    await db.prepare("UPDATE saved_searches SET lead_id = ? WHERE id = ?").bind(leadId, searchId).run();
+    background(c, () => onLeadCreated(hookEnv(c), leadId));
+  }
+
+  await log(db, null, "contact", cid, (existing ? "päivitti sivustolla hakuvahtinsa" : "jätti sivustolla hakuvahdin")
+    + ` (${summary}) ja odottaa henkilökohtaista yhteydenottoa`
+    + (prof.meta.changes ? ". Hakutoiveet kirjattiin." : "")
+    + (a.newsletter ? " Antoi luvan uutiskirjeeseen." : "")
+    + (a.favAdded ? ` Tallensi ${a.favAdded} suosikkia.` : ""));
+
+  const tags = ["crm-hakuvahti", ...criteria.areas.map((x) => `crm-hakuvahti-${tagSlug(x)}`)];
+  background(c, async () => {
+    await onContactSaved(hookEnv(c), cid);
+    await onContactTags(hookEnv(c), cid, tags);
+  });
+  return { ok: true as const, token, status: "voimassa" as AlertStatus, existing, personal: true, contact_id: cid, lead_id: leadId };
+}
 
 async function searchByToken(db: D1Database, token: unknown) {
   if (typeof token !== "string" || !TOKEN_RE.test(token)) fail(404, "Hakuvahtia ei löytynyt");
@@ -285,7 +410,7 @@ alertsIngest.post("/pending", async (c) => {
 
   const { results: alerts } = await db.prepare(
     `SELECT s.*, ct.email, ct.name FROM saved_searches s JOIN contacts ct ON ct.id = s.contact_id
-     WHERE s.status = 'voimassa' AND s.confirmed_at IS NOT NULL AND ct.email IS NOT NULL ORDER BY s.last_sent_at IS NOT NULL, s.last_sent_at`,
+     WHERE s.status = 'voimassa' AND s.auto_email = 1 AND s.confirmed_at IS NOT NULL AND ct.email IS NOT NULL ORDER BY s.last_sent_at IS NOT NULL, s.last_sent_at`,
   ).all<SearchRow & { email: string; name: string | null }>();
   const { results: sentRows } = await db.prepare(
     "SELECT search_id, property_id FROM saved_search_sends WHERE property_id IN (SELECT value FROM json_each(?))",
@@ -364,7 +489,8 @@ export const alerts = new Hono<{ Bindings: Env; Variables: Vars }>();
 alerts.onError(onError);
 
 const COUNTS = `(SELECT COUNT(*) FROM saved_search_sends x WHERE x.search_id = s.id) AS sent_count,
-  (SELECT COUNT(*) FROM saved_search_sends x WHERE x.search_id = s.id AND x.clicked_at IS NOT NULL) AS click_count`;
+  (SELECT COUNT(*) FROM saved_search_sends x WHERE x.search_id = s.id AND x.clicked_at IS NOT NULL) AS click_count,
+  (SELECT l.stage FROM leads l WHERE l.id = s.lead_id) AS lead_stage`;
 
 alerts.get("/contact/:id", async (c) => {
   const db = c.env.DB;
@@ -421,13 +547,13 @@ alerts.get("/property/:id", async (c) => {
      WHERE x.property_id = ?1 AND x.clicked_at IS NOT NULL GROUP BY ct.id ORDER BY at DESC LIMIT 100`,
   ).bind(id).all<PropertyPerson>();
   const { results: active } = await db.prepare(
-    `SELECT s.*, ct.name, ct.email, ct.phone, ${leadSub}
+    `SELECT s.*, ct.name, ct.email, ct.phone, ${leadSub.replace("AS lead_id", "AS prop_lead_id")}
      FROM saved_searches s JOIN contacts ct ON ct.id = s.contact_id WHERE s.status = 'voimassa'`,
-  ).bind(id).all<SearchRow & { name: string | null; email: string | null; phone: string | null; lead_id: number | null }>();
+  ).bind(id).all<SearchRow & { name: string | null; email: string | null; phone: string | null; prop_lead_id: number | null }>();
   const people = new Map<number, PropertyPerson>();
   for (const a of active) {
     if (!matchesAlert(toCriteria(a), p!) || people.has(a.contact_id)) continue;
-    people.set(a.contact_id, { contact_id: a.contact_id, name: a.name, email: a.email, phone: a.phone, at: a.confirmed_at ?? a.created_at, lead_id: a.lead_id });
+    people.set(a.contact_id, { contact_id: a.contact_id, name: a.name, email: a.email, phone: a.phone, at: a.confirmed_at ?? a.created_at, lead_id: a.prop_lead_id });
   }
   const out: PropertyAlerts = {
     favorites_total: total?.n ?? 0, favoriters, sent: sent?.n ?? 0, clicked,
@@ -481,6 +607,9 @@ alerts.get("/overview", async (c) => {
   ).all<{ property_id: number; title: string; count: number }>();
   const out: AlertsOverview = {
     counts: Object.fromEntries(ALERT_STATUSES.map((s) => [s, counts.find((r) => r.status === s)?.n ?? 0])) as Record<AlertStatus, number>,
+    awaiting_contact: (await db.prepare(
+      "SELECT COUNT(*) AS n FROM saved_searches s JOIN leads l ON l.id = s.lead_id WHERE s.status = 'voimassa' AND s.auto_email = 0 AND l.stage = 'uusi'",
+    ).first<{ n: number }>())?.n ?? 0,
     sent_30d: await one("SELECT COUNT(*) AS n FROM saved_search_sends WHERE sent_at >= ?"),
     clicks_30d: await one("SELECT COUNT(*) AS n FROM saved_search_sends WHERE clicked_at >= ?"),
     favorites_30d: await one("SELECT COUNT(*) AS n FROM favorites WHERE created_at >= ? AND removed_at IS NULL"),
