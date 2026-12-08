@@ -7,11 +7,11 @@ import { Icon } from "../components/icons";
 import { Avatar, EmptyState, fmtDate } from "../components/ui";
 import { IssueList } from "./Issues";
 import { PropertyMarketing } from "../components/PropertyMarketing";
+import { PropertyAlertsBox } from "./alerts";
 import { PropertyAdsCard } from "./mdata/PropertyAdsCard";
 import { PropertyContracts } from "./contracts";
 import { PropertyInterest } from "./leads/PropertyInterest";
 import { PropertyDrive, PropertySales } from "./sales";
-import { PropertyAlertsBox } from "./alerts";
 import { PROPERTY_STATUSES, PROPERTY_STATUS_LABELS, type Issue, type Property } from "../../shared/constants";
 import { SYNC_FIELDS, statusToSite } from "../../shared/propertySync";
 

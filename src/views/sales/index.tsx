@@ -6,11 +6,11 @@ import { Link, useRouter } from "../../router";
 import { Icon } from "../../components/icons";
 import { EmptyState, fmtDate, fmtEur } from "../../components/ui";
 import { useApiData } from "../../leadsStore";
+import { AlertsTab } from "../alerts";
 import { DEAL_STATUSES, DEAL_STATUS_LABELS, type Deal, type DealStatus, type Offer, type SalesSummary, type Showing } from "../../../shared/sales";
 import { DealModal, DealRow, OfferModal, OfferRow, ShowingModal, todayIso } from "./common";
 import { ShowingCard } from "./PropertySales";
 import { BuyersTab } from "./Buyers";
-import { AlertsTab } from "../alerts";
 
 export { PropertySales } from "./PropertySales";
 export { PropertyDrive } from "./PropertyDrive";
