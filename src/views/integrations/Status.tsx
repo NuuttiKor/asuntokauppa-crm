@@ -5,7 +5,8 @@ import { fmtRelative } from "../../components/ui";
 
 // Integraatioiden tila. Palvelin palauttaa vain totuusarvoja ja lukuja, ei salaisuuksien arvoja.
 interface StatusResponse {
-  wordpress: { ingest_token_set: boolean; events_24h: number; last_event_at: string | null; leads_7d: number; calls_7d: number };
+  wordpress: { ingest_token_set: boolean; events_24h: number; last_event_at: string | null; leads_7d: number; calls_7d: number;
+    properties_sync: { at: string; result: string | null } | null; notify: { at: string; result: string | null } | null };
   activecampaign: {
     configured: boolean; api_url_set: boolean; api_key_set: boolean; list_set: boolean; synced_contacts: number;
     last_sync: { at: string; what: string | null } | null;
@@ -126,7 +127,7 @@ export function StatusPage() {
           steps={[
             <>{VARS_STEP} Lisää <b>Add</b> → tyyppi <b>Secret</b>, nimi <code>INGEST_TOKEN</code>, arvoksi pitkä satunnainen merkkijono (esim. 40 merkkiä). Paina <b>Deploy</b>.</>,
             <>Avaa <b>Zero Trust → Access → Applications → Add an application → Self-hosted</b>. Osoite <code>asuntokauppa-crm.ap-kodit.workers.dev</code>, polku <code>api/ingest</code>, sääntö <b>Bypass → Everyone</b>. Näin WordPress pääsee lähettämään tietoja ilman kirjautumista.</>,
-            <>WordPressin hallinnassa avaa Asuntokauppa CRM -lisäosan asetukset ja liitä sinne CRM:n osoite <code>{CRM_URL}</code> sekä sama tunniste kuin yllä.</>,
+            <>Asenna lisäosa 4.43.0 ja avaa WordPressissä <b>AK Unified → CRM-silta</b>. Laita silta päälle ja liitä sama tunniste kuin yllä. Paina <b>Testaa yhteys</b> ja <b>Synkkaa kohteet nyt</b>.</>,
             <>Avaa jokin kohdesivu sivustolla ja päivitä tämä sivu: <i>Tapahtumia 24 h</i> -luvun pitäisi kasvaa.</>,
           ]}>
           <Metric label="Tunniste (INGEST_TOKEN)" value={yesNo(wp.ingest_token_set)} warn={!wp.ingest_token_set} />
@@ -134,6 +135,8 @@ export function StatusPage() {
           <Metric label="Viimeisin tapahtuma" value={wp.last_event_at ? fmtRelative(wp.last_event_at) : "–"} />
           <Metric label="Liidejä sivustolta 7 pv" value={wp.leads_7d} />
           <Metric label="Puhelinklikkauksia 7 pv" value={wp.calls_7d} />
+          <Metric label="Kohteet sivustolta" value={wp.properties_sync ? `${fmtRelative(wp.properties_sync.at)} (${JSON.parse(wp.properties_sync.result ?? "{}").count ?? 0} kohdetta)` : "Ei vielä"} />
+          <Metric label="Muutosilmoitus sivustolle" value={wp.notify ? `${fmtRelative(wp.notify.at)} · HTTP ${JSON.parse(wp.notify.result ?? "{}").status ?? "?"}` : "–"} />
         </Card>
 
         <Card name="ActiveCampaign" logo="AC" tone={acTone}

@@ -19,6 +19,9 @@ const FIELD_LABELS: Record<string, string> = {
   stage: "vaiheen", source: "lähteen", next_action: "seuraavan toimenpiteen", next_action_date: "toimenpiteen päivän",
   lost_reason: "menetyksen syyn", contact_id: "henkilön", email: "sähköpostin", phone: "puhelinnumeron",
   kind: "tyypin", marketing_ok: "markkinointiluvan",
+  district: "kaupunginosan", room_count: "huoneiden määrän", sale_price: "myyntihinnan", company_loan: "yhtiölainan",
+  maintenance_fee: "hoitovastikkeen", financing_fee: "rahoitusvastikkeen", rent: "vuokran", floor: "kerroksen",
+  housing_company: "taloyhtiön", plot: "tontin", image_url: "kansikuvan",
 };
 
 export function useDescribeChange() {
@@ -28,6 +31,8 @@ export function useDescribeChange() {
     if (field === "description") return "päivitti kuvauksen";
     if (field === "message") return "päivitti viestin";
     if (field === "notes") return "päivitti muistiinpanot";
+    if (field === "crm_fields") return "palautti kentät seuraamaan sivuston lähdettä";
+    if (field === "web_published") return to ? "julkaisi kohteen verkkosivuille" : "piilotti kohteen verkkosivuilta";
     if (field === "marketing_ok") return to ? "antoi markkinointiluvan" : "poisti markkinointiluvan";
     let value: string;
     if (to === null || to === undefined || to === "") return `tyhjensi ${label}`;
