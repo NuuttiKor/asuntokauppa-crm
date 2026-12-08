@@ -118,7 +118,7 @@ export function VisitorTimeline({ events }: { events: TimelineEvent[] | null }) 
     return (
       <section>
         <h3 className="section-title">Sivustokäynnit</h3>
-        <div className="muted small vt-empty">Ei tunnistettuja käyntejä sivustolla. Käynnit liitetään henkilöön, kun hän jättää yhteydenottopyynnön.</div>
+        <div className="muted small vt-empty">Ei tunnistettuja käyntejä sivustolla. Käynnit liitetään henkilöön, kun hän jättää yhteydenottopyynnön tai tulee sivustolle uutiskirjeen linkistä.</div>
       </section>
     );
   }

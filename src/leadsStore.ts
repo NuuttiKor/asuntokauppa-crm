@@ -3,10 +3,10 @@
 // muutosilmoituksia (bumpLeads), kun jokin liidi tai henkilö muuttuu.
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { api } from "./api";
-import type { Contact, Lead, LeadScore, VisitorEvent } from "../shared/leads";
+import type { Contact, ContactHeat, Lead, LeadScore, VisitorEvent } from "../shared/leads";
 
 export type LeadItem = Lead & { property_title?: string | null; score: LeadScore };
-export type ContactItem = Contact & { lead_count?: number; open_leads?: number };
+export type ContactItem = Contact & { lead_count?: number; open_leads?: number; heat?: ContactHeat | null };
 export type ContactDetailData = ContactItem & {
   leads: LeadItem[];
   visitors: { id: string; first_seen: string; last_seen: string; sessions: number; pageviews: number; first_utm: Record<string, string> | null }[];

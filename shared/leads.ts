@@ -54,6 +54,14 @@ export interface LeadScore {
   reasons: string[];      // ihmisluettavat perustelut, esim. "Katsonut kohdetta 4 kertaa"
 }
 
+/** Henkilölistan lämpö (laskettu 30 päivän sivustokäynneistä ja uutiskirjetapahtumista). */
+export interface ContactHeat {
+  score: number;
+  warmth: Warmth;
+  reason: string | null;        // tärkein syy, esim. "Katsonut kohteita 5 kertaa"
+  last_active: string | null;   // viimeisin käynti tai uutiskirjetapahtuma
+}
+
 export interface Lead {
   id: number;
   contact_id: number | null;
@@ -121,6 +129,7 @@ export interface IngestEvent {
   referrer?: string;
   utm?: Record<string, string>;  // utm_source, utm_medium, utm_campaign, utm_content, gclid, fbclid
   ts?: string;                   // ISO-aika; oletus vastaanottohetki
+  ac_id?: string;                // ActiveCampaignin henkilötunniste uutiskirjeen linkistä (?akc=%SUBSCRIBERID%)
 }
 
 export interface IngestLead {

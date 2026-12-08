@@ -9,9 +9,10 @@ import type { Context, Next } from "hono";
 import type { User } from "../shared/constants";
 import {
   CONTACT_KINDS, LEAD_STAGES,
-  type IngestEvent, type IngestLead, type LeadScore,
+  type ContactHeat, type IngestEvent, type IngestLead, type LeadScore,
 } from "../shared/leads";
 import { computeLeadScore, type ScoreEvent } from "./scoring";
+import { cleanAcId, identifyVisitors } from "./identify";
 import { onContactSaved, onLeadCreated, onLeadStageChanged, type HookEnv } from "./integrations/hooks";
 
 type Env = { DB: D1Database; INGEST_TOKEN?: string };
@@ -320,8 +321,11 @@ leadRoutes.post("/ingest/events", requireIngestToken, async (c) => {
   const stmts: D1PreparedStatement[] = [];
   const eventStmts: D1PreparedStatement[] = [];
   const views = new Map<string, number>(); // "propertyId|day" → katselut
+  const acIds = new Map<string, string>(); // kävijä → AC-tunniste (uutiskirjeen linkistä)
 
   for (const { e, ts, sid } of valid) {
+    const acId = cleanAcId(e.ac_id);
+    if (acId) acIds.set(e.visitor_id, acId);
     const ex = existing.get(e.visitor_id);
     let a = agg.get(e.visitor_id);
     if (!a) {
@@ -380,6 +384,8 @@ leadRoutes.post("/ingest/events", requireIngestToken, async (c) => {
     ).bind(Number(pid), day, n));
   }
   await db.batch([...stmts, ...eventStmts]);
+  // Uutiskirjeen linkistä tullut kävijä liitetään henkilöön (käynnit nostavat hänen lämpöpisteitään).
+  if (acIds.size) background(c, async () => { await identifyVisitors(hookEnv(c) as never, acIds); });
   return c.json({ ok: true, accepted: valid.length, ignored });
 });
 
@@ -460,21 +466,79 @@ const CONTACT_SELECT = `
     (SELECT COUNT(*) FROM leads l WHERE l.contact_id = ct.id AND l.stage NOT IN ('kauppa','menetetty')) AS open_leads
   FROM contacts ct`;
 
-// Palauttaa tavallisen taulukon Contact-olioita (muut osat käyttävät tätä muotoa sellaisenaan).
-leadRoutes.get("/contacts", async (c) => {
-  const q = (c.req.query("q") ?? "").trim();
-  const limit = Math.min(1000, Math.max(1, Number(c.req.query("limit") ?? 500) || 500));
-  if (!q) {
-    const { results } = await c.env.DB.prepare(`${CONTACT_SELECT} ORDER BY ct.updated_at DESC LIMIT ?`).bind(limit).all();
-    return c.json(results);
+/** Henkilöt, joilla on sivustokäyntejä tai uutiskirjetapahtumia 30 päivän sisällä. */
+async function activeContactIds(db: D1Database): Promise<number[]> {
+  const since = daysAgoIso(30);
+  const { results } = await db.prepare(
+    `SELECT contact_id AS id FROM visitors WHERE contact_id IS NOT NULL AND last_seen >= ?1
+     UNION SELECT contact_id AS id FROM email_events WHERE contact_id IS NOT NULL AND created_at >= ?1`,
+  ).bind(since).all<{ id: number }>();
+  return results.map((r) => r.id);
+}
+
+/** Lämpö listaa varten: pisteet, luokka ja tärkein syy (koko perustelulista vain henkilön sivulla). */
+async function contactHeat(db: D1Database, ids: number[]) {
+  const out = new Map<number, ContactHeat>();
+  const now = new Date();
+  for (let i = 0; i < ids.length; i += 400) {
+    const events = await eventsForContacts(db, ids.slice(i, i + 400));
+    for (const [cid, evs] of events) {
+      const s = computeLeadScore(evs, { now });
+      if (s.score <= 0) continue;
+      const last = evs.reduce((m, e) => (e.created_at > m ? e.created_at : m), "");
+      out.set(cid, { score: s.score, warmth: s.warmth, reason: s.reasons.find((r) => !r.startsWith("Viimeksi sivustolla")) ?? s.reasons[0] ?? null, last_active: last || null });
+    }
   }
-  const like = `%${q}%`;
-  const digits = q.replace(/\D/g, "").replace(/^(358|0)/, "");
-  const { results } = await c.env.DB.prepare(
-    `${CONTACT_SELECT} WHERE ct.name LIKE ?1 OR ct.email LIKE ?1 OR (?2 <> '' AND ct.phone LIKE ?2)
-     ORDER BY ct.updated_at DESC LIMIT ?3`,
-  ).bind(like, digits.length >= 3 ? `%${digits}%` : "", limit).all();
-  return c.json(results);
+  return out;
+}
+
+// Palauttaa tavallisen taulukon Contact-olioita (muut osat käyttävät tätä muotoa sellaisenaan).
+// sort=lampimmat (oletus): ensin henkilöt, joilla on lämpöpisteitä, kuumimmat ensin; sitten muut
+// viimeksi muokattu -järjestyksessä (only=lampimat: vain lämpöiset). sort=muokatut: pelkkä muokkausjärjestys. Jokaisella rivillä heat (tai null).
+leadRoutes.get("/contacts", async (c) => {
+  const db = c.env.DB;
+  const q = (c.req.query("q") ?? "").trim();
+  const sort = c.req.query("sort") === "muokatut" ? "muokatut" : "lampimmat";
+  const limit = Math.min(1000, Math.max(1, Number(c.req.query("limit") ?? 500) || 500));
+  let rows: Record<string, unknown>[];
+  let heat = new Map<number, ContactHeat>();
+  if (!q) {
+    if (sort === "lampimmat") {
+      heat = await contactHeat(db, await activeContactIds(db));
+      const warmIds = [...heat.entries()].sort((a, b) => b[1].score - a[1].score).map(([id]) => id).slice(0, limit);
+      const warm: Record<string, unknown>[] = [];
+      for (let i = 0; i < warmIds.length; i += 90) {
+        const chunk = warmIds.slice(i, i + 90);
+        const { results } = await db.prepare(`${CONTACT_SELECT} WHERE ct.id IN (${chunk.map(() => "?").join(",")})`).bind(...chunk).all();
+        warm.push(...results);
+      }
+      warm.sort((a, b) => heat.get(b.id as number)!.score - heat.get(a.id as number)!.score);
+      const rest = c.req.query("only") === "lampimat" ? 0 : limit - warm.length;
+      const { results: others } = rest > 0
+        ? await db.prepare(`${CONTACT_SELECT} WHERE ct.id NOT IN (SELECT value FROM json_each(?)) ORDER BY ct.updated_at DESC LIMIT ?`)
+          .bind(JSON.stringify(warmIds), rest).all()
+        : { results: [] as Record<string, unknown>[] };
+      rows = [...warm, ...others];
+    } else {
+      rows = (await db.prepare(`${CONTACT_SELECT} ORDER BY ct.updated_at DESC LIMIT ?`).bind(limit).all()).results;
+      heat = await contactHeat(db, rows.map((r) => r.id as number));
+    }
+  } else {
+    const like = `%${q}%`;
+    const digits = q.replace(/\D/g, "").replace(/^(358|0)/, "");
+    rows = (await db.prepare(
+      `${CONTACT_SELECT} WHERE ct.name LIKE ?1 OR ct.email LIKE ?1 OR (?2 <> '' AND ct.phone LIKE ?2)
+       ORDER BY ct.updated_at DESC LIMIT ?3`,
+    ).bind(like, digits.length >= 3 ? `%${digits}%` : "", limit).all()).results;
+    heat = await contactHeat(db, rows.map((r) => r.id as number));
+    if (sort === "lampimmat") rows.sort((a, b) => (heat.get(b.id as number)?.score ?? 0) - (heat.get(a.id as number)?.score ?? 0));
+  }
+  return c.json(rows.map((r) => ({ ...r, heat: heat.get(r.id as number) ?? null })));
+});
+
+leadRoutes.get("/contacts/count", async (c) => {
+  const r = await c.env.DB.prepare("SELECT COUNT(*) AS n FROM contacts").first<{ n: number }>();
+  return c.json({ total: r?.n ?? 0 });
 });
 
 leadRoutes.post("/contacts", async (c) => {

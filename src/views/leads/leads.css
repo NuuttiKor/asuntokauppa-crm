@@ -120,6 +120,10 @@
 /* Henkilöt */
 .ct-avatar { display: inline-grid; place-items: center; border-radius: 50%; background: var(--brand-mint); color: var(--brand); font-weight: 700; flex-shrink: 0; }
 .ct-row { gap: 12px; min-height: 56px; }
+.ct-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 14px; padding: 10px 24px; border-bottom: 1px solid var(--border); }
+.ct-toolbar .chip-select { border: 1px solid var(--border); }
+.ct-toggle { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; cursor: pointer; }
+.ct-count { margin-left: auto; }
 .ct-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
 .ct-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ct-sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -195,6 +199,9 @@ a.call-who:hover { color: var(--link); }
   .page-head .ct-search { width: 100%; margin-left: 0; height: 38px; }
   .ct-row { flex-wrap: nowrap; padding: 8px 16px; }
   .ct-row .row-meta .chip { display: none; }
+  .ct-toolbar { padding: 8px 16px; }
+  .ct-toolbar .chip-select { flex: 1; height: 34px; font-size: 14px; }
+  .ct-count { margin-left: 0; width: 100%; }
   .calls { padding: 12px 16px 110px; }
   .call-card { flex-wrap: wrap; padding: 12px; gap: 10px; }
   .call-icon { width: 32px; height: 32px; }
