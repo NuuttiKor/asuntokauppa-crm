@@ -14,8 +14,37 @@ Cloudflare Access (kirjautuminen Google-tunnuksilla), React + Vite (käyttöliit
   linkki Google Drive -kansioon, **katselukerrat** (yhteensä, 7 pv ja 30 päivän kaavio).
 - **Tapahtumaloki**: jokainen luonti, muutos ja kommentti tallentuu käyttäjän nimellä.
 - **Tiimi**: roolit johto / markkinointi / myynti. Ensimmäinen kirjautuja on ylläpitäjä.
-- **Pikanäppäimet**: `⌘K` haku ja komennot, `C` uusi tehtävä, `G` + `H/T/K/A` siirtyminen.
+- **Pikanäppäimet**: `⌘K` haku ja komennot, `C` uusi tehtävä, `G` + `H/T/K/M/A` siirtyminen.
 - **Mobiili**: alapalkki, pikalisäyspainike, voi lisätä kotinäytölle sovelluksena.
+
+## Markkinoinnin tilannekuva (vaihe 3)
+
+- **Markkinointi-sivu** (`/markkinointi`, pikanäppäin `G` + `M`):
+  - *Tilannekuva*: kohteet sarakkeittain (tuleva, markkinoinnissa, varattu, myyty 90 pv), kanavien tilat,
+    tarkistuslistan eteneminen, katselujen suunta ja huomiot (esim. mainos käynnissä myydyllä kohteella, budjetti ylittynyt).
+  - *Kanavat*: kohteet × kanavat -taulukko (verkkosivu, Etuovi, Oikotie, Meta, Google Ads, ChatGPT Ads, sähköpostilista, orgaaninen some).
+  - *Sähköpostilista*: ehdokkaat, lähetykset (ActiveCampaign-kampanjat) ja lähetetyt avaus- ja klikkausluvuin.
+  - *Kalenteri*: esittelyt, kuvaukset, some-julkaisut sekä automaattisesti julkaisupäivät, kanavien alku ja loppu ja lähetykset.
+- **Kohteen sivulla** Markkinointi-osio: julkaisupäivä, budjetti, kanavat lukuineen, sähköpostilista, tarkistuslista,
+  esittelyt ja markkinointisuunnitelma.
+- **Etusivulla** tilannekooste rooleittain (johto, markkinointi, myynti).
+- Kaikki muutokset tallentuvat tapahtumalokiin tekijän nimellä.
+
+### Automaattinen markkinointidata
+
+Luvut täytetään nyt käsin. Integraatiot voivat päivittää ne samalla `INGEST_TOKEN`-tunnisteella kuin katselut:
+
+```
+POST /api/ingest/marketing/channel
+{ "site_ref": "...", "channel": "meta", "status": "kaynnissa", "spend_eur": 120.5,
+  "impressions": 5400, "clicks": 80, "leads": 2, "external_ref": "<kampanjan id>" }
+
+POST /api/ingest/marketing/email-send
+{ "ac_campaign_id": "123", "status": "lahetetty", "recipients": 1840, "opens": 702, "clicks": 96 }
+```
+
+Luvut ovat kampanjan kokonaismääriä, joten saman tiedon voi lähettää uudelleen. Kanava merkitään tällöin
+automaattiseksi (*auto*). Kanavat: `website, etuovi, oikotie, meta, google_ads, chatgpt_ads, email, some`.
 
 ## Kehitys omalla koneella
 

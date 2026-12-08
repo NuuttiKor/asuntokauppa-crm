@@ -11,10 +11,12 @@ export function ActivityFeed({ limit = 100 }: { limit?: number }) {
   const describe = useDescribeChange();
   const [items, setItems] = useState<Activity[]>([]);
   useEffect(() => { api.get<Activity[]>(`/activity?limit=${limit}`).then(setItems).catch(() => {}); }, [limit]);
-  const href = (a: Activity) => (a.entity_type === "issue" ? `/tehtavat/${a.entity_id}` : a.entity_type === "property" ? `/kohteet/${a.entity_id}` : "/tiimi");
+  const href = (a: Activity) => (a.entity_type === "issue" ? `/tehtavat/${a.entity_id}` : a.entity_type === "property" ? `/kohteet/${a.entity_id}`
+    : a.entity_type === "email_send" ? "/markkinointi/sahkoposti" : a.entity_type === "marketing_event" ? "/markkinointi/kalenteri" : "/tiimi");
   const verb = (a: Activity) => {
     if (a.action === "created") return a.entity_type === "issue" ? "loi tehtävän" : "loi kohteen";
     if (a.action === "imported") return "toi kohteen";
+    if (a.action === "marketing") return `${String(a.changes?.kuvaus?.[1] ?? "päivitti markkinointia")} –`;
     if (a.action === "commented") return "kommentoi";
     if (a.action === "deleted") return "poisti tehtävän";
     if (a.action === "updated" && a.changes)

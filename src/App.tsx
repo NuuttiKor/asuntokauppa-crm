@@ -13,12 +13,14 @@ import { PropertiesView } from "./views/Properties";
 import { PropertyDetail } from "./views/PropertyDetail";
 import { ActivityView } from "./views/Activity";
 import { TeamView } from "./views/Team";
+import { MarketingView } from "./views/Marketing";
 import { ROLE_LABELS, type Issue } from "../shared/constants";
 
 const NAV = [
   { to: "/", label: "Etusivu", icon: "home" as const },
   { to: "/tehtavat", label: "Tehtävät", icon: "issues" as const },
   { to: "/kohteet", label: "Kohteet", icon: "building" as const },
+  { to: "/markkinointi", label: "Markkinointi", icon: "megaphone" as const },
   { to: "/toiminta", label: "Toiminta", icon: "activity" as const },
   { to: "/tiimi", label: "Tiimi", icon: "team" as const },
 ];
@@ -47,7 +49,7 @@ export function App() {
       else if (k === "/") { e.preventDefault(); setPalette(true); }
       else if (k === "g") gPressed.current = Date.now();
       else if (Date.now() - gPressed.current < 1000) {
-        const to = { h: "/", t: "/tehtavat", k: "/kohteet", a: "/toiminta" }[k];
+        const to = { h: "/", t: "/tehtavat", k: "/kohteet", m: "/markkinointi", a: "/toiminta" }[k];
         if (to) navigate(to);
         gPressed.current = 0;
       }
@@ -73,6 +75,7 @@ export function App() {
   else if ((m = match("/tehtavat/:id", path))) content = <IssueDetail id={Number(m.id)} />;
   else if (path === "/kohteet") content = <PropertiesView onNew={() => setNewProperty(true)} />;
   else if ((m = match("/kohteet/:id", path))) content = <PropertyDetail id={Number(m.id)} onNewIssue={openNewIssue} />;
+  else if (path === "/markkinointi" || (m = match("/markkinointi/:tab", path))) content = <MarketingView tab={m?.tab ?? ""} />;
   else if (path === "/toiminta") content = <ActivityView />;
   else if (path === "/tiimi") content = <TeamView />;
   else content = <div className="splash">Sivua ei löytynyt</div>;

@@ -2,6 +2,7 @@ import { useStore } from "../store";
 import { Link } from "../router";
 import { IssueList } from "./Issues";
 import { ActivityFeed } from "./Activity";
+import { RoleSummary } from "../components/RoleSummary";
 import { PROPERTY_STATUSES, PROPERTY_STATUS_LABELS } from "../../shared/constants";
 
 export function HomeView() {
@@ -23,6 +24,7 @@ export function HomeView() {
             </Link>
           ))}
         </section>
+        <RoleSummary />
         <section>
           <h3 className="section-title">Omat tehtävät ({mine.length})</h3>
           <IssueList issues={mine} />

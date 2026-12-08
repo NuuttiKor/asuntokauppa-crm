@@ -95,6 +95,7 @@ export function Timeline({ entityType, entityId, refreshKey }: { entityType: "is
                 <strong>{userName(it.a.user_id)}</strong>{" "}
                 {it.a.action === "created" && (entityType === "issue" ? "loi tehtävän" : "loi kohteen")}
                 {it.a.action === "imported" && "toi kohteen"}
+                {it.a.action === "marketing" && String(it.a.changes?.kuvaus?.[1] ?? "päivitti markkinointia")}
                 {it.a.action === "updated" && it.a.changes &&
                   Object.entries(it.a.changes).map(([f, [, to]]) => describe(entityType, f, to)).join(", ")}
               </span>
