@@ -7,6 +7,7 @@ import type { Context } from "hono";
 import { ISSUE_STATUSES, type User } from "../../shared/constants";
 import { acConfig } from "./activecampaign";
 import { normalizeEmail, normalizePhone, safeEqual } from "./util";
+import { recordEmailEvent } from "../mdata/email";
 
 type Env = {
   DB: D1Database;
@@ -275,7 +276,10 @@ routes.post("/ingest/activecampaign", async (c) => {
     if (ct.includes("application/json")) {
       const j = await c.req.json<Record<string, unknown>>();
       const contact = (j.contact ?? {}) as Record<string, unknown>;
-      fields = { type: j.type, "contact[email]": contact.email };
+      const campaign = (j.campaign ?? {}) as Record<string, unknown>;
+      const link = (j.link ?? {}) as Record<string, unknown>;
+      fields = { type: j.type, "contact[email]": contact.email, "campaign[id]": campaign.id, "campaign[name]": campaign.name,
+        "link[url]": link.url, date_time: j.date_time };
     } else {
       fields = await c.req.parseBody();
     }
@@ -284,6 +288,8 @@ routes.post("/ingest/activecampaign", async (c) => {
   }
   const type = String(fields.type ?? "");
   const email = normalizeEmail(fields["contact[email]"] ?? fields.email);
+  // Uutiskirjeen avaukset ja linkkiklikit henkilön kortille ja lämpöpisteisiin (worker/mdata/email.ts)
+  if (type === "open" || type === "click") return c.json(await recordEmailEvent(c.env.DB, type, fields));
   if (type !== "unsubscribe") return c.json({ ok: true, ignored: type || "tuntematon" });
   if (!email) return c.json({ ok: true, matched: 0 });
 

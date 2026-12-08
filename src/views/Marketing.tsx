@@ -1,9 +1,10 @@
-// Markkinointi: tilannekuva, kanavat, sähköpostilista ja kalenteri.
+// Markkinointi: tilannekuva, kanavat, sähköpostilista, kalenteri sekä mainonta ja haku (src/views/mdata).
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { api } from "../api";
 import { useStore } from "../store";
 import { Link, useRouter } from "../router";
 import { Icon } from "../components/icons";
+import { AdsTab } from "./mdata/AdsTab";
 import { Avatar, EmptyState, fmtDate, fmtEur } from "../components/ui";
 import {
   ChannelChip, EventModal, Progress, addDaysIso, confirmDelete, daysBetween, fmtDay, fmtNum, todayIso,
@@ -22,6 +23,7 @@ const TABS = [
   { key: "kanavat", label: "Kanavat" },
   { key: "sahkoposti", label: "Sähköpostilista" },
   { key: "kalenteri", label: "Kalenteri" },
+  { key: "mainonta", label: "Mainonta ja haku" },
 ] as const;
 
 export function MarketingView({ tab }: { tab: string }) {
@@ -42,6 +44,7 @@ export function MarketingView({ tab }: { tab: string }) {
       {current.key === "kanavat" && <ChannelsTab />}
       {current.key === "sahkoposti" && <EmailTab />}
       {current.key === "kalenteri" && <CalendarTab />}
+      {current.key === "mainonta" && <AdsTab />}
     </>
   );
 }

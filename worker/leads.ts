@@ -217,6 +217,17 @@ async function eventsForContacts(db: D1Database, contactIds: number[]): Promise<
     list.push(r);
     map.set(r.cid, list);
   }
+  // Uutiskirjeiden avaukset ja linkkiklikit (ActiveCampaign, worker/mdata/email.ts)
+  const { results: mails } = await db.prepare(
+    `SELECT contact_id AS cid, CASE type WHEN 'open' THEN 'newsletter_open' ELSE 'newsletter_click' END AS type,
+            property_id, NULL AS session_id, created_at
+     FROM email_events WHERE contact_id IN (SELECT value FROM json_each(?)) AND created_at >= ?`,
+  ).bind(JSON.stringify(ids), daysAgoIso(30)).all<ScoreEvent & { cid: number }>();
+  for (const r of mails) {
+    const list = map.get(r.cid) ?? [];
+    list.push(r);
+    map.set(r.cid, list);
+  }
   return map;
 }
 

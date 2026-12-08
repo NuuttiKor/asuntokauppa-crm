@@ -107,4 +107,18 @@ test("tulevaisuuden aikaleima ei riko laskentaa", () => {
   assert.ok(s.score >= 15 && s.score <= 100);
 });
 
+test("uutiskirjeen avaukset ja klikit nostavat pisteitä ilman sivustokäyntejä", () => {
+  const s = computeLeadScore([ev("newsletter_open", 1), ev("newsletter_open", 3), ev("newsletter_click", 1, 7)], { now: NOW, propertyId: 7 });
+  assert.ok(s.score >= 10 && s.score <= 30, String(s.score));
+  assert.ok(s.reasons.includes("Avannut uutiskirjeen 2 kertaa"), s.reasons.join(" | "));
+  assert.ok(s.reasons.includes("Klikannut uutiskirjeen linkkiä kerran"), s.reasons.join(" | "));
+  assert.ok(s.reasons.includes("Klikannut tämän kohteen linkkiä uutiskirjeessä"), s.reasons.join(" | "));
+  assert.ok(s.reasons.includes("Ei sivustokäyntejä viimeisen 30 päivän aikana"));
+});
+
+test("uutiskirje ei vääristä sivustokäyntien päivä- ja istuntolaskuja", () => {
+  const s = computeLeadScore([ev("pageview", 1, null, "a"), ev("newsletter_open", 2), ev("newsletter_open", 3)], { now: NOW });
+  assert.ok(!s.reasons.some((r) => r.includes("eri päivänä")), s.reasons.join(" | "));
+});
+
 console.log(`\n${passed} testiä ok`);

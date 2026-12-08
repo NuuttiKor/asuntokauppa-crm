@@ -1,0 +1,65 @@
+/* Markkinointidata: alkuperä, mainonta, kävijät ja haut. Kaikki luokat alkavat md-. */
+.md-card { border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); padding: 14px; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.md-card h3 { margin: 0; }
+.md-muted { color: var(--muted); font-size: 12px; }
+.md-touches { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; }
+.md-touch { border-radius: 8px; background: var(--bg-2); padding: 10px 12px; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.md-touch-label { font-size: 11px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
+.md-touch-channel { font-weight: 700; color: var(--accent); font-size: 14px; }
+.md-touch-line { font-size: 12px; color: var(--text-2); overflow-wrap: anywhere; }
+.md-touch-line b { color: var(--text); font-weight: 600; }
+.md-stats { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 13px; color: var(--text-2); }
+.md-stats b { color: var(--text); font-variant-numeric: tabular-nums; }
+.md-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+.md-list li { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-bottom: 1px solid var(--border); font-size: 13px; min-width: 0; }
+.md-list li:last-child { border-bottom: 0; }
+.md-list .md-grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.md-list .md-num { font-variant-numeric: tabular-nums; color: var(--text-2); white-space: nowrap; font-size: 12px; }
+.md-badge { display: inline-flex; align-items: center; height: 20px; padding: 0 7px; border-radius: 10px; font-size: 11px; font-weight: 700; background: var(--brand-mint); color: var(--brand); white-space: nowrap; }
+.md-badge-hot { background: #fde8e4; color: #b03a26; }
+@media (prefers-color-scheme: dark) { .md-badge { background: var(--hover); color: var(--accent); } .md-badge-hot { background: rgba(240,120,100,.15); color: #f29a88; } }
+
+/* Mainonta ja haku -välilehti */
+.md-page { padding: 16px 24px 60px; display: flex; flex-direction: column; gap: 16px; max-width: 1280px; }
+.md-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.md-toolbar .spacer { flex: 1; }
+.md-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+.md-kpi { border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); padding: 10px 12px; display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.md-kpi-label { font-size: 12px; color: var(--text-2); }
+.md-kpi-val { font-size: 19px; font-weight: 700; color: var(--accent); font-variant-numeric: tabular-nums; }
+.md-kpi-sub { font-size: 12px; color: var(--muted); }
+.md-platforms { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
+.md-platform-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.md-platform-head h3 { font-size: 14px; font-weight: 700; }
+.md-mini { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 12px; }
+.md-mini div { display: flex; flex-direction: column; gap: 2px; font-size: 12px; color: var(--text-2); }
+.md-mini b { font-size: 15px; color: var(--text); font-variant-numeric: tabular-nums; }
+.md-spark { width: 100%; height: 36px; display: block; }
+.md-spark path { fill: none; stroke: var(--accent-2); stroke-width: 1.6; }
+.md-spark .md-spark-area { fill: color-mix(in srgb, var(--accent-2) 12%, transparent); stroke: none; }
+.md-table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); }
+.md-table { width: 100%; border-collapse: collapse; font-size: 13px; min-width: 760px; }
+.md-table th { text-align: left; font-size: 12px; font-weight: 600; color: var(--text-2); padding: 8px 10px; border-bottom: 1px solid var(--border); white-space: nowrap; background: var(--bg-2); }
+.md-table td { padding: 8px 10px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+.md-table tr:last-child td { border-bottom: 0; }
+.md-table .r { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.md-table select { max-width: 220px; font-size: 13px; }
+.md-camp-name { font-weight: 600; max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; }
+.md-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 12px; align-items: start; }
+.md-bar { position: relative; height: 6px; border-radius: 3px; background: var(--bg-2); overflow: hidden; min-width: 60px; flex: 0 0 90px; }
+.md-bar span { position: absolute; inset: 0 auto 0 0; background: var(--accent-2); border-radius: 3px; }
+.md-empty { padding: 14px; border: 1px dashed var(--border-strong); border-radius: var(--radius); color: var(--text-2); font-size: 13px; line-height: 1.5; }
+.md-empty a { color: var(--link); font-weight: 600; }
+
+/* Integraatiot: skriptit */
+.md-script { display: flex; flex-direction: column; gap: 6px; }
+.md-script-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.md-script pre { margin: 0; max-height: 160px; overflow: auto; font-size: 11px; line-height: 1.45; background: var(--bg-2); border-radius: 8px; padding: 8px 10px; white-space: pre; }
+
+@media (max-width: 720px) {
+  .md-page { padding: 12px 12px 80px; }
+  .md-mini { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .md-kpi-val { font-size: 17px; }
+  .md-list li { flex-wrap: wrap; row-gap: 2px; }
+  .md-list .md-grow { flex-basis: 100%; white-space: normal; }
+}
