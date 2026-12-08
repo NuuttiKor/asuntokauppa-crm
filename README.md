@@ -51,6 +51,24 @@ POST /api/ingest/marketing/email-send
 Luvut ovat kampanjan kokonaismääriä, joten saman tiedon voi lähettää uudelleen. Kanava merkitään tällöin
 automaattiseksi (*auto*). Kanavat: `website, etuovi, oikotie, meta, google_ads, chatgpt_ads, email, some`.
 
+## Myynti: näytöt, tarjoukset, kaupat ja hakutoiveet
+
+- **Myynti-sivu** (`/myynti`, pikanäppäin `G` + `S`): *Tulos ja ennuste* (kaupat, palkkiot, myyntiaika, toteutunut hinta
+  pyynnöstä, vertailu viime vuoteen, 6 kk palkkioennuste todennäköisyyksin, myyjittäin), *Näytöt*, *Tarjoukset*, *Kaupat* ja *Asiakirjat*.
+- **Näytöt** kirjataan kohteelle. Jokainen näyttö näkyy myös markkinoinnin kalenterissa (ja kalenterin esittelyt näytöissä).
+  Kävijästä syntyy henkilö ja liidi, liidi siirtyy vaiheeseen *Näyttö*, ja palaute (kiinnostus, kommentti, hinta-arvio) tallentuu.
+- **Tarjoukset**: tarjous siirtää liidin vaiheeseen *Tarjous*. Hyväksytystä tarjouksesta syntyy *sovittu* kauppa.
+- **Kaupat**: velaton hinta, kauppahinta, kauppapäivä, myyntiaika ja palkkio (oma % tai €, muuten johdon asettama oletus %).
+  Tiedot voi hakea kauppakirjasta. Toteutunut kauppa siirtää liidin vaiheeseen *Kauppa* ja tarjoaa kohteen merkitsemistä myydyksi.
+  Myynti-sivu huomauttaa myydyistä kohteista ja allekirjoitetuista kauppakirjoista, joille kauppaa ei ole kirjattu.
+- **Hakutoiveet** (alue, talotyyppi, huoneet, pinta-ala, budjetti, aikataulu, rahoitus) henkilölle ja liidille. Kohteen sivulla
+  näkyvät sopivat ostajat ja heidän markkinointilupansa, henkilön sivulla sopivat kohteet.
+- **Kuvat ja asiakirjat** kohteen Drive-kansiosta sekä puuttuvien asiakirjojen tarkistuslista (isännöitsijäntodistus,
+  pohjapiirros, energiatodistus jne.). Vaatii Workerin Secretin `GOOGLE_SERVICE_ACCOUNT_JSON` (Google-palvelutilin avain)
+  ja kohdekansion jakamisen palvelutilille lukuoikeudella. Ohje: Myynti › Asiakirjat.
+
+Koodi: `worker/sales.ts`, `worker/drive.ts`, `shared/sales.ts`, `src/views/sales/`, migraatio `0700_naytot_kaupat.sql`.
+
 ## Kehitys omalla koneella
 
 ```bash

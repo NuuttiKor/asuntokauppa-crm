@@ -6,6 +6,7 @@ import { leadRoutes } from "./leads";
 import integrationRoutes from "./integrations/routes";
 import { marketing, marketingIngest } from "./marketing";
 import contracts from "./contracts";
+import sales from "./sales";
 import { propertySyncIngest, notifySite, affectsSite, isNative, parseCrmFields } from "./propertySync";
 import { SYNC_COLUMNS, crmSiteRef } from "../shared/propertySync";
 import {
@@ -499,6 +500,8 @@ app.route("/", integrationRoutes);
 app.route("/marketing", marketing);
 // Kauppakirjat (worker/contracts.ts)
 app.route("/contracts", contracts);
+// Näytöt, tarjoukset, kaupat, hakutoiveet ja Drive-tiedostot, ks. worker/sales.ts
+app.route("/sales", sales);
 
 app.all("*", (c) => c.json({ error: "Ei löytynyt" }, 404));
 

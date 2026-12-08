@@ -10,6 +10,7 @@ import { bumpLeads, useApiData, type ContactDetailData, type ContactItem, type T
 import { CONTACT_KINDS, CONTACT_KIND_LABELS, type ContactKind } from "../../../shared/leads";
 import { ContactActions, LIcon, LeadMiniRow, NewLeadModal, ScoreCard, VisitorTimeline, fmtPhone, sourceLabel } from "./common";
 import { ContactAvatar } from "./ContactsView";
+import { BuyerProfileBox, MatchingProperties, PersonSales } from "../sales";
 
 function InputProp({ label, value, type, onSave }: { label: string; value: string | null; type: string; onSave: (v: string | null) => Promise<boolean> }) {
   const [v, setV] = useState(value ?? "");
@@ -88,6 +89,9 @@ export function ContactDetail({ id }: { id: number }) {
               ? <div className="mini-list">{c.leads.map((l) => <LeadMiniRow key={l.id} lead={l} showContact={false} />)}</div>
               : <div className="muted small">Ei liidejä.</div>}
           </section>
+          <BuyerProfileBox contactId={c.id} />
+          <MatchingProperties contactId={c.id} />
+          <PersonSales contactId={c.id} />
           <ScoreCard score={c.score} title="Kiinnostus sivustolla" />
           <VisitorTimeline events={events} />
           <Timeline entityType="contact" entityId={c.id} refreshKey={c.updated_at} />
