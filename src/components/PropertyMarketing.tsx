@@ -8,9 +8,9 @@ import {
   EventModal, Progress, confirmDelete, fmtDay, fmtNum, todayIso,
 } from "./marketingUi";
 import {
-  CHANNELS, CHANNEL_LABELS, CHANNEL_STATUSES, CHANNEL_STATUS_LABELS, CHECKLIST_PHASES, CHECKLIST_PHASE_LABELS,
-  EMAIL_QUEUE_LABELS, EVENT_TYPE_LABELS, PAID_CHANNELS,
-  type Channel, type ChannelRow, type ChecklistItem, type ChecklistPhase, type EmailQueueItem,
+  CHANNEL_LABELS, CHANNEL_STATUSES, CHANNEL_STATUS_LABELS, CHECKLIST_PHASES, CHECKLIST_PHASE_LABELS,
+  EMAIL_QUEUE_LABELS, EVENT_TYPE_LABELS, MANUAL_CHANNELS, PAID_CHANNELS, channelStatusLabel,
+  type Channel, type ChannelAuto, type ChannelRow, type ChecklistItem, type ChecklistPhase, type EmailQueueItem,
   type MarketingEvent, type MarketingPlan,
 } from "../../shared/marketing";
 
@@ -21,7 +21,13 @@ interface Data {
   checklist: ChecklistItem[];
   email_queue: QueueRow[];
   events: MarketingEvent[];
+  auto: Partial<Record<Channel, ChannelAuto>>;
+  leads_total: number;
 }
+
+const AD_CHANNELS: Channel[] = ["meta", "google_ads", "chatgpt_ads"];
+/** Kanavat, joiden tila päivittyy datasta: ensin sivusto ja sähköposti, sitten mainostilit. */
+const AUTO_GROUP: Channel[] = ["website", "email", ...AD_CHANNELS];
 
 /** Tekstikenttä, joka tallentaa, kun kentästä poistutaan. */
 function BlurInput({
@@ -46,10 +52,15 @@ function BlurTextarea({ value, onSave, placeholder }: { value: string | null; on
   );
 }
 
-function ChannelCard({ channel, row, onSave }: { channel: Channel; row: ChannelRow | undefined; onSave: (patch: Partial<ChannelRow>) => Promise<void> }) {
-  const status = row?.status ?? "ei";
+function ChannelCard({ channel, row, auto, siteUrl, onSave }: {
+  channel: Channel; row: ChannelRow | undefined; auto: ChannelAuto | undefined; siteUrl: string | null;
+  onSave: (patch: Partial<ChannelRow>) => Promise<void>;
+}) {
+  const locked = !!auto?.locked;
+  const status = row?.status ?? auto?.status ?? "ei";
   const [open, setOpen] = useState(false);
   const paid = PAID_CHANNELS.includes(channel);
+  const isAd = AD_CHANNELS.includes(channel);
   const field = (k: keyof ChannelRow, label: string, opts: { type?: string; mode?: "numeric" | "decimal" } = {}) => (
     <label className="mk-field">
       <span>{label}</span>
@@ -57,51 +68,89 @@ function ChannelCard({ channel, row, onSave }: { channel: Channel; row: ChannelR
         onSave={(v) => onSave({ [k]: v === "" ? null : v } as Partial<ChannelRow>)} />
     </label>
   );
-  const metrics = [
-    paid && row?.spend_eur != null ? `${fmtNum(row.spend_eur)} €${row.budget_eur ? ` / ${fmtNum(row.budget_eur)} €` : ""}` : null,
-    row?.clicks != null ? `${fmtNum(row.clicks)} klikkiä` : null,
-    row?.leads != null ? `${fmtNum(row.leads)} yhteydenottoa` : null,
-  ].filter(Boolean);
+  const crmLeads = auto?.leads ?? 0;
+  // Lyhyt yhteenveto kortin alle: mitä CRM tietää kanavasta
+  const metrics: (string | null)[] =
+    channel === "website" ? [
+      auto?.views ? `${fmtNum(auto.views)} katselua` : null,
+      auto?.views_7d ? `${fmtNum(auto.views_7d)} / 7 pv` : null,
+    ] : channel === "email" ? [
+      row?.clicks ? `${fmtNum(row.clicks)} klikkiä` : null,
+    ] : [
+      paid && row?.spend_eur != null ? `${fmtNum(row.spend_eur)} €${row.budget_eur ? ` / ${fmtNum(row.budget_eur)} €` : ""}` : null,
+      row?.clicks != null ? `${fmtNum(row.clicks)} klikkiä` : null,
+      !locked && row?.leads != null ? `${fmtNum(row.leads)} yhteydenottoa (kirjattu)` : null,
+    ];
+  if (crmLeads) metrics.push(`${fmtNum(crmLeads)} ${crmLeads === 1 ? "yhteydenotto" : "yhteydenottoa"} CRM:ssä`);
   const dates = [row?.start_date && fmtDate(row.start_date), row?.end_date && fmtDate(row.end_date)].filter(Boolean).join(" – ");
+  const summary = [dates, ...metrics].filter(Boolean).join(" · ");
   return (
     <div className={`mk-channel ${status === "ei" ? "mk-channel-off" : ""}`}>
       <div className="mk-channel-head">
         <button type="button" className="mk-channel-name" onClick={() => setOpen(!open)} aria-expanded={open}>
           <span className={`mk-caret ${open ? "mk-caret-open" : ""}`}>›</span>
           {CHANNEL_LABELS[channel]}
-          {row?.data_source === "auto" && <span className="mk-auto" title={row.synced_at ? `Päivitetty automaattisesti ${fmtDate(row.synced_at)}` : "Automaattinen"}>auto</span>}
+          {locked && <span className="mk-auto" title={auto?.note}>auto</span>}
         </button>
-        <label className={`mk-status-select mk-st-${status}`}>
-          <select value={status} onChange={(e) => onSave({ status: e.target.value as ChannelRow["status"] })} aria-label={`${CHANNEL_LABELS[channel]} tila`}>
-            {CHANNEL_STATUSES.map((s) => <option key={s} value={s}>{CHANNEL_STATUS_LABELS[s]}</option>)}
-          </select>
-        </label>
+        {locked ? (
+          <span className={`mk-pill mk-st-${status}`} title={auto?.note}>{channelStatusLabel(channel, status, true)}</span>
+        ) : (
+          <label className={`mk-status-select mk-st-${status}`}>
+            <select value={status} onChange={(e) => onSave({ status: e.target.value as ChannelRow["status"] })} aria-label={`${CHANNEL_LABELS[channel]} tila`}>
+              {CHANNEL_STATUSES.map((s) => <option key={s} value={s}>{CHANNEL_STATUS_LABELS[s]}</option>)}
+            </select>
+          </label>
+        )}
       </div>
-      {!open && (dates || metrics.length > 0) && (
-        <div className="mk-channel-sum muted small">{[dates, ...metrics].filter(Boolean).join(" · ")}</div>
-      )}
+      {!open && summary && <div className="mk-channel-sum muted small">{summary}</div>}
       {open && (
         <div className="mk-channel-edit">
-          {field("start_date", "Alkaa", { type: "date" })}
-          {field("end_date", "Päättyy", { type: "date" })}
-          {paid && field("budget_eur", "Budjetti €", { mode: "numeric" })}
-          {paid && field("spend_eur", "Kulut €", { mode: "decimal" })}
-          {paid && field("impressions", "Näytöt", { mode: "numeric" })}
-          {field("clicks", "Klikit", { mode: "numeric" })}
-          {field("leads", "Yhteydenotot", { mode: "numeric" })}
-          <label className="mk-field mk-field-wide">
-            <span>Linkki ilmoitukseen tai kampanjaan</span>
-            <div className="mk-inline">
-              <BlurInput value={row?.url ?? null} type="url" onSave={(v) => onSave({ url: v || null })} />
-              {row?.url && <a className="icon-btn" href={row.url} target="_blank" rel="noreferrer" aria-label="Avaa"><Icon name="link" size={14} /></a>}
-            </div>
-          </label>
-          <label className="mk-field mk-field-wide">
-            <span>Muistiinpanot</span>
-            <BlurInput value={row?.notes ?? null} onSave={(v) => onSave({ notes: v || null })} />
-          </label>
-          {row?.data_source === "auto" && (
-            <div className="mk-field-wide muted small">Luvut päivittyvät automaattisesti{row.synced_at ? ` (viimeksi ${fmtDate(row.synced_at)})` : ""}. Käsin tehdyt muutokset korvautuvat seuraavassa päivityksessä.</div>
+          {auto?.note && <div className="mk-channel-note">{auto.note}</div>}
+          {locked ? (
+            <>
+              {(row?.start_date || crmLeads > 0 || (channel === "website" && siteUrl)) && (
+                <div className="mk-channel-stats">
+                  {row?.start_date && <span>Alkoi <b>{fmtDate(row.start_date)}</b>{row.end_date ? <> · päättyi <b>{fmtDate(row.end_date)}</b></> : null}</span>}
+                  {crmLeads > 0 && <span><b>{fmtNum(crmLeads)}</b> {crmLeads === 1 ? "yhteydenotto" : "yhteydenottoa"} CRM:ssä</span>}
+                  {channel === "website" && siteUrl && <a href={siteUrl} target="_blank" rel="noreferrer">Avaa kohdesivu</a>}
+                </div>
+              )}
+              {isAd && (
+                <div className="mk-channel-stats">
+                  {row?.spend_eur != null && <span>Kulut <b>{fmtNum(row.spend_eur)} €</b></span>}
+                  {row?.impressions != null && <span>Näytöt <b>{fmtNum(row.impressions)}</b></span>}
+                  {row?.clicks != null && <span>Klikit <b>{fmtNum(row.clicks)}</b></span>}
+                </div>
+              )}
+              {isAd && field("budget_eur", "Budjetti €", { mode: "numeric" })}
+              {isAd && (
+                <label className="mk-field mk-field-wide">
+                  <span>Muistiinpanot</span>
+                  <BlurInput value={row?.notes ?? null} onSave={(v) => onSave({ notes: v || null })} />
+                </label>
+              )}
+              {isAd && row?.synced_at && <div className="mk-field-wide muted small">Luvut mainostililtä, päivitetty {fmtDate(row.synced_at)}.</div>}
+            </>
+          ) : (
+            <>
+              {field("start_date", "Alkaa", { type: "date" })}
+              {field("end_date", "Päättyy", { type: "date" })}
+              {paid && field("budget_eur", "Budjetti €", { mode: "numeric" })}
+              {paid && field("spend_eur", "Kulut €", { mode: "decimal" })}
+              {paid && field("impressions", "Näytöt", { mode: "numeric" })}
+              {field("clicks", "Klikit", { mode: "numeric" })}
+              <label className="mk-field mk-field-wide">
+                <span>Linkki ilmoitukseen tai kampanjaan</span>
+                <div className="mk-inline">
+                  <BlurInput value={row?.url ?? null} type="url" onSave={(v) => onSave({ url: v || null })} />
+                  {row?.url && <a className="icon-btn" href={row.url} target="_blank" rel="noreferrer" aria-label="Avaa"><Icon name="link" size={14} /></a>}
+                </div>
+              </label>
+              <label className="mk-field mk-field-wide">
+                <span>Muistiinpanot</span>
+                <BlurInput value={row?.notes ?? null} onSave={(v) => onSave({ notes: v || null })} />
+              </label>
+            </>
           )}
         </div>
       )}
@@ -141,7 +190,8 @@ export function PropertyMarketing({ propertyId }: { propertyId: number }) {
   const p = properties.find((x) => x.id === propertyId);
   const chBy = new Map(d.channels.map((c) => [c.channel, c]));
   const spend = d.channels.reduce((s, c) => s + (c.spend_eur ?? 0), 0);
-  const leads = d.channels.reduce((s, c) => s + (c.leads ?? 0), 0);
+  const leads = d.leads_total;
+  const views = d.auto.website?.views ?? 0;
   const budget = d.plan.budget_eur ?? (d.channels.reduce((s, c) => s + (c.budget_eur ?? 0), 0) || null);
   const done = d.checklist.filter((c) => c.done).length;
   const activeQueue = d.email_queue.find((q) => q.status === "ehdolla" || q.status === "valittu");
@@ -171,7 +221,11 @@ export function PropertyMarketing({ propertyId }: { propertyId: number }) {
           <span className="muted small">Kulut</span>
           <span className={`mk-kpi-val ${budget && spend > budget ? "mk-danger" : ""}`}>{fmtEur(spend)}</span>
         </div>
-        <div className="mk-kpi">
+        <div className="mk-kpi" title="Kohdesivun katselut asuntokauppa.comissa">
+          <span className="muted small">Katselut</span>
+          <span className="mk-kpi-val">{fmtNum(views)}</span>
+        </div>
+        <div className="mk-kpi" title="Kohteeseen liitetyt liidit CRM:ssä kaikista kanavista">
           <span className="muted small">Yhteydenotot</span>
           <span className="mk-kpi-val">{fmtNum(leads)}</span>
         </div>
@@ -181,10 +235,19 @@ export function PropertyMarketing({ propertyId }: { propertyId: number }) {
         </div>
       </div>
 
-      <h4 className="mk-sub">Kanavat</h4>
+      <h4 className="mk-sub">Kanavat, jotka päivittyvät automaattisesti</h4>
+      <p className="muted small mk-help mk-group-help">Sivusto, sähköpostilista ja mainostilit kertovat tilan itse. Yhteydenotot lasketaan CRM:n liideistä niiden lähteen mukaan.</p>
       <div className="mk-channels">
-        {CHANNELS.map((ch) => (
-          <ChannelCard key={ch} channel={ch} row={chBy.get(ch)}
+        {AUTO_GROUP.map((ch) => (
+          <ChannelCard key={ch} channel={ch} row={chBy.get(ch)} auto={d.auto[ch]} siteUrl={p?.site_url ?? null}
+            onSave={(patch) => run(() => api.patch(`/marketing/property/${propertyId}/channels/${ch}`, patch))} />
+        ))}
+      </div>
+      <h4 className="mk-sub">Merkitse käsin</h4>
+      <p className="muted small mk-help mk-group-help">Valitse tila, kun ilmoitus tai julkaisu on tehty. Etuoven ja Oikotien luvut tuodaan myöhemmin.</p>
+      <div className="mk-channels">
+        {MANUAL_CHANNELS.map((ch) => (
+          <ChannelCard key={ch} channel={ch} row={chBy.get(ch)} auto={d.auto[ch]} siteUrl={null}
             onSave={(patch) => run(() => api.patch(`/marketing/property/${propertyId}/channels/${ch}`, patch))} />
         ))}
       </div>
@@ -234,7 +297,7 @@ export function PropertyMarketing({ propertyId }: { propertyId: number }) {
                     <input type="checkbox" checked={!!c.done} onChange={(e) => run(() => api.patch(`/marketing/checklist/${c.id}`, { done: e.target.checked }))} />
                     <span>{c.label}</span>
                   </label>
-                  {c.done && c.done_by ? <span className="muted small">{userName(c.done_by)} {c.done_at ? fmtDate(c.done_at) : ""}</span> : null}
+                  {c.done ? <span className="muted small">{c.done_by ? userName(c.done_by) : "Automaattisesti"} {c.done_at ? fmtDate(c.done_at) : ""}</span> : null}
                   <button className="icon-btn mk-check-del" aria-label="Poista kohta" onClick={() => confirmDelete(`kohdan "${c.label}"`) && run(() => api.del(`/marketing/checklist/${c.id}`))}>
                     <Icon name="close" size={12} />
                   </button>

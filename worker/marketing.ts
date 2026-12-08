@@ -11,8 +11,9 @@ import {
   PAID_CHANNELS,
   type CalendarItem, type Channel, type ChannelRow, type ChannelStatus, type EmailQueueStatus, type EmailSend,
   type EventType, type MarketingAlert, type MarketingEvent, type MarketingOverview, type MarketingPlan,
-  type PropertyMarketingSummary,
+  type PropertyMarketingSummary, type ChannelAuto,
 } from "../shared/marketing";
+import { autoChannels, mergeChannels, type AutoMap } from "./marketingAuto";
 
 type Env = { DB: D1Database; INGEST_TOKEN?: string };
 type Vars = { user: User };
@@ -105,11 +106,56 @@ async function ensureChecklist(c: C, propertyId: number) {
   );
 }
 
+/**
+ * Kuittaa tarkistuslistan kohdat, jotka CRM näkee datasta (kohdesivu julki, mainos käynnissä, kohde listajonossa,
+ * esittely sovittu). Kohtaa ei kuitata uudelleen, jos joku on palauttanut sen käsin tekemättömäksi.
+ */
+async function autoTickChecklist(db: D1Database, auto: AutoMap, onlyIds?: number[]) {
+  const ids = onlyIds ?? [...auto.keys()];
+  if (!ids.length) return;
+  const idJson = JSON.stringify(ids);
+  const [items, showings, undone] = await Promise.all([
+    db.prepare("SELECT id, property_id, label FROM marketing_checklist WHERE done = 0 AND property_id IN (SELECT value FROM json_each(?))").bind(idJson)
+      .all<{ id: number; property_id: number; label: string }>(),
+    db.prepare("SELECT DISTINCT property_id FROM showings WHERE status <> 'peruttu' AND property_id IN (SELECT value FROM json_each(?))").bind(idJson)
+      .all<{ property_id: number }>(),
+    db.prepare(
+      `SELECT entity_id, json_extract(changes, '$.kuvaus[1]') AS k FROM activity_log
+       WHERE entity_type = 'property' AND action = 'marketing' AND json_extract(changes, '$.kuvaus[1]') LIKE 'palautti tekemättömäksi: %'
+         AND entity_id IN (SELECT value FROM json_each(?))`,
+    ).bind(idJson).all<{ entity_id: number; k: string }>(),
+  ]);
+  if (!items.results.length) return;
+  const hasShowing = new Set(showings.results.map((r) => r.property_id));
+  const reverted = new Set(undone.results.map((r) => `${r.entity_id}|${r.k.slice("palautti tekemättömäksi: ".length)}`));
+  const used = (a: ChannelAuto | undefined, needLock = false) =>
+    !!a && (!needLock || a.locked) && (a.status === "kaynnissa" || a.status === "paattynyt" || a.status === "tauolla");
+  const stmts: D1PreparedStatement[] = [];
+  const t = now();
+  for (const it of items.results) {
+    const a = auto.get(it.property_id) ?? {};
+    const ok =
+      it.label === "Kohdesivu julkaistu asuntokauppa.comissa" ? used(a.website)
+      : it.label === "Meta-mainos käynnissä" ? used(a.meta, true)
+      : it.label === "Google Ads -kampanja käynnissä" ? used(a.google_ads, true)
+      : it.label === "Kohde lisätty sähköpostilistan jonoon" ? !!a.email && a.email.status !== "ei"
+      : it.label === "Ensimmäinen esittely sovittu" ? hasShowing.has(it.property_id)
+      : false;
+    if (!ok || reverted.has(`${it.property_id}|${it.label}`)) continue;
+    stmts.push(db.prepare("UPDATE marketing_checklist SET done = 1, done_by = NULL, done_at = ? WHERE id = ? AND done = 0").bind(t, it.id));
+    stmts.push(db.prepare("INSERT INTO activity_log (user_id, entity_type, entity_id, action, changes) VALUES (NULL, 'property', ?, 'marketing', ?)")
+      .bind(it.property_id, JSON.stringify({ kuvaus: [null, `kuittasi automaattisesti tehdyksi: ${it.label}`] })));
+  }
+  for (let i = 0; i < stmts.length; i += 50) await db.batch(stmts.slice(i, i + 50));
+}
+
 marketing.get("/property/:id", async (c) => {
   const id = Number(c.req.param("id"));
   await propertyTitle(c, id);
   await ensureChecklist(c, id);
   const db = c.env.DB;
+  const { auto, leadsTotal } = await autoChannels(db, [id]);
+  await autoTickChecklist(db, auto, [id]);
   const [plan, channels, checklist, queue, events] = await Promise.all([
     db.prepare("SELECT * FROM property_marketing WHERE property_id = ?").bind(id).first<MarketingPlan>(),
     db.prepare("SELECT * FROM marketing_channels WHERE property_id = ?").bind(id).all<ChannelRow>(),
@@ -122,7 +168,9 @@ marketing.get("/property/:id", async (c) => {
   ]);
   return c.json({
     plan: plan ?? { property_id: id, publish_date: null, headline: null, selling_points: null, target_group: null, budget_eur: null, notes: null, updated_by: null, updated_at: null },
-    channels: channels.results,
+    channels: mergeChannels(id, channels.results, auto.get(id)),
+    auto: auto.get(id) ?? {},
+    leads_total: leadsTotal.get(id) ?? 0,
     checklist: checklist.results,
     email_queue: queue.results,
     events: events.results,
@@ -209,10 +257,15 @@ async function upsertChannel(c: C, propertyId: number, channel: Channel, patch: 
 
 // Kaikkien kohteiden kanavat (Kanavat-taulukko)
 marketing.get("/channels", async (c) => {
-  const { results } = await c.env.DB.prepare(
-    "SELECT ch.* FROM marketing_channels ch JOIN properties p ON p.id = ch.property_id WHERE p.status != 'arkisto'",
-  ).all<ChannelRow>();
-  return c.json(results);
+  const [{ results }, { auto }] = await Promise.all([
+    c.env.DB.prepare(
+      "SELECT ch.* FROM marketing_channels ch JOIN properties p ON p.id = ch.property_id WHERE p.status != 'arkisto'",
+    ).all<ChannelRow>(),
+    autoChannels(c.env.DB),
+  ]);
+  const by = new Map<number, ChannelRow[]>();
+  for (const r of results) by.set(r.property_id, [...(by.get(r.property_id) ?? []), r]);
+  return c.json([...auto.keys()].flatMap((pid) => mergeChannels(pid, by.get(pid) ?? [], auto.get(pid))));
 });
 
 marketing.patch("/property/:id/channels/:channel", async (c) => {
@@ -221,6 +274,11 @@ marketing.patch("/property/:id/channels/:channel", async (c) => {
   if (!CHANNELS.includes(channel)) throw new HttpError(400, "Tuntematon kanava");
   await propertyTitle(c, id);
   const patch = channelPatch(await c.req.json<Record<string, unknown>>());
+  if ("status" in patch || "start_date" in patch || "end_date" in patch) {
+    const { auto } = await autoChannels(c.env.DB, [id]);
+    if (auto.get(id)?.[channel]?.locked)
+      throw new HttpError(400, `Kanavan ${CHANNEL_LABELS[channel]} tila ja päivät päivittyvät automaattisesti, joten niitä ei voi muuttaa käsin.`);
+  }
   const { before, changed } = await upsertChannel(c, id, channel, patch);
   if (changed.length) {
     const parts = changed.map((k) => {
@@ -573,6 +631,8 @@ type PropRow = {
 marketing.get("/overview", async (c) => {
   const db = c.env.DB;
   const t = today();
+  const autoData = await autoChannels(db);
+  await autoTickChecklist(db, autoData.auto);
   const [props, plans, channels, checklist, queue, nextSend, eventsSoon] = await Promise.all([
     db.prepare(
       `SELECT p.id, p.title, p.status, p.price, p.owner_id, p.site_ref,
@@ -593,8 +653,11 @@ marketing.get("/overview", async (c) => {
   ]);
 
   const planBy = new Map(plans.results.map((p) => [p.property_id, p]));
+  // Kanavat sellaisina kuin ne näkyvät käyttäjälle: verkkosivu, sähköposti ja mainostilit päätellään datasta.
+  const storedBy = new Map<number, ChannelRow[]>();
+  for (const ch of channels.results) storedBy.set(ch.property_id, [...(storedBy.get(ch.property_id) ?? []), ch]);
   const chBy = new Map<number, ChannelRow[]>();
-  for (const ch of channels.results) chBy.set(ch.property_id, [...(chBy.get(ch.property_id) ?? []), ch]);
+  for (const p of props.results) chBy.set(p.id, mergeChannels(p.id, storedBy.get(p.id) ?? [], autoData.auto.get(p.id)));
   const clBy = new Map<number, { done: number; total: number; prepDone: number; prepTotal: number }>();
   for (const r of checklist.results) {
     const cur = clBy.get(r.property_id) ?? { done: 0, total: 0, prepDone: 0, prepTotal: 0 };
@@ -622,7 +685,7 @@ marketing.get("/overview", async (c) => {
       publish_date: plan?.publish_date ?? null,
       budget_eur: plan?.budget_eur ?? (chBudget || null),
       spend_eur: chs.reduce((s, ch) => s + (ch.spend_eur ?? 0), 0),
-      leads: chs.reduce((s, ch) => s + (ch.leads ?? 0), 0),
+      leads: autoData.leadsTotal.get(p.id) ?? 0,
       clicks: chs.reduce((s, ch) => s + (ch.clicks ?? 0), 0),
       checklist_done: cl?.done ?? 0,
       checklist_total: cl?.total ?? 0,
@@ -651,8 +714,9 @@ marketing.get("/overview", async (c) => {
         text: `${p.title}: kohde on ${p.status === "myyty" ? "myyty" : "varattu"}, mutta ${paidRunning.map((ch) => CHANNEL_LABELS[ch.channel]).join(", ")} on yhä käynnissä. Pysäytä mainonta, jos se ei ole tarpeen.`,
       });
     }
-    if (p.status === "markkinoinnissa" && running.length === 0) {
-      alerts.push({ level: "warn", property_id: p.id, roles: ["markkinointi", "johto"], text: `${p.title}: kohde on markkinoinnissa, mutta yhtään kanavaa ei ole merkitty käynnissä olevaksi.` });
+    // CRM tietää itse, onko kohde sivustolla, joten varoitetaan vain, kun se oikeasti puuttuu sieltä.
+    if (p.status === "markkinoinnissa" && chs.find((ch) => ch.channel === "website")?.status === "ei") {
+      alerts.push({ level: "warn", property_id: p.id, roles: ["markkinointi", "johto"], text: `${p.title}: kohde on markkinoinnissa, mutta se ei näy asuntokauppa.comissa.` });
     }
     if (p.status === "tuleva" && plan?.publish_date) {
       const d = daysSince(plan.publish_date);
@@ -664,7 +728,7 @@ marketing.get("/overview", async (c) => {
       alerts.push({ level: "info", property_id: p.id, roles: ["markkinointi"], text: `${p.title}: tulevalle kohteelle ei ole asetettu julkaisupäivää.` });
     }
     for (const ch of running) {
-      if (ch.end_date && ch.end_date < t)
+      if (ch.end_date && ch.end_date < t && !ch.auto_locked)
         alerts.push({ level: "warn", property_id: p.id, roles: ["markkinointi"], text: `${p.title}: ${CHANNEL_LABELS[ch.channel]} piti päättyä ${fmtFi(ch.end_date)}, mutta se on yhä merkitty käynnissä olevaksi.` });
       if (ch.budget_eur && ch.spend_eur && ch.spend_eur > ch.budget_eur)
         alerts.push({ level: "danger", property_id: p.id, roles: ["markkinointi", "johto"], text: `${p.title}: ${CHANNEL_LABELS[ch.channel]} on ylittänyt budjetin (${Math.round(ch.spend_eur)} € / ${ch.budget_eur} €).` });
@@ -700,7 +764,7 @@ marketing.get("/overview", async (c) => {
     .filter((d) => d >= 0);
   const sumPrice = (s: string) => props.results.filter((p) => p.status === s).reduce((a, p) => a + (p.price ?? 0), 0);
   const activeIds = new Set(visible.map((p) => p.id));
-  const activeChannels = channels.results.filter((ch) => activeIds.has(ch.property_id));
+  const activeChannels = [...chBy.entries()].filter(([pid]) => activeIds.has(pid)).flatMap(([, rows]) => rows);
   const overview: MarketingOverview = {
     summaries,
     alerts,
@@ -710,7 +774,7 @@ marketing.get("/overview", async (c) => {
     totals: {
       spend_eur: activeChannels.reduce((s, ch) => s + (ch.spend_eur ?? 0), 0),
       budget_eur: summaries.reduce((s, x) => s + (x.budget_eur ?? 0), 0),
-      leads: activeChannels.reduce((s, ch) => s + (ch.leads ?? 0), 0),
+      leads: [...activeIds].reduce((s, pid) => s + (autoData.leadsTotal.get(pid) ?? 0), 0),
       clicks: activeChannels.reduce((s, ch) => s + (ch.clicks ?? 0), 0),
       sold_30d: sold30.length,
       sold_value_30d: sold30.reduce((a, p) => a + (p.price ?? 0), 0),
