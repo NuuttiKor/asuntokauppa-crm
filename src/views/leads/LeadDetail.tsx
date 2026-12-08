@@ -10,6 +10,7 @@ import { bumpLeads, useApiData, type LeadItem, type TimelineEvent } from "../../
 import { LEAD_SOURCES, LEAD_SOURCE_LABELS, LEAD_STAGES, LEAD_STAGE_LABELS, type LeadStage } from "../../../shared/leads";
 import { ContactActions, LIcon, ScoreCard, VisitorTimeline, fmtPhone, leadName } from "./common";
 import { changeStage } from "./LeadsView";
+import { OriginCard } from "../mdata/OriginCard";
 
 function TextProp({ label, value, onSave, type = "text", placeholder = "–" }: {
   label: string; value: string | null; onSave: (v: string | null) => void; type?: string; placeholder?: string;
@@ -89,6 +90,7 @@ export function LeadDetail({ id }: { id: number }) {
               onBlur={() => msg !== (lead.message ?? "") && save({ message: msg || null })} />
           </section>
           <ScoreCard score={lead.score} />
+          <OriginCard leadId={lead.id} />
           <VisitorTimeline events={events} />
           <Timeline entityType="lead" entityId={lead.id} refreshKey={lead.updated_at} />
         </main>

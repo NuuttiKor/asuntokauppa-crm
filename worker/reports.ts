@@ -212,13 +212,28 @@ async function leadChannels(db: D1Database, leads: LeadRow[]): Promise<Map<numbe
   return out;
 }
 
-/** Markkinointikulut kanavittain ajanjaksolle: kampanjan kulut jaetaan tasaisesti sen alku- ja loppupäivän välille. */
+/**
+ * Markkinointikulut kanavittain ajanjaksolle. Mainostileiltä tuodut päiväluvut (ad_stats_daily, worker/mdata) ovat tarkkoja;
+ * käsin syötetyt kampanjan kulut jaetaan tasaisesti sen alku- ja loppupäivän välille.
+ */
 async function spendByChannel(db: D1Database, from: string, to: string, propertyId?: number) {
-  const { results } = await db.prepare(
-    `SELECT property_id, channel, spend_eur, start_date, end_date, updated_at FROM marketing_channels
-     WHERE spend_eur IS NOT NULL AND spend_eur > 0 ${propertyId ? "AND property_id = ?" : ""}`,
-  ).bind(...(propertyId ? [propertyId] : [])).all<{ property_id: number; channel: string; spend_eur: number; start_date: string | null; end_date: string | null; updated_at: string }>();
+  const [{ results }, { results: daily }] = await Promise.all([
+    db.prepare(
+      `SELECT property_id, channel, spend_eur, start_date, end_date, updated_at FROM marketing_channels
+       WHERE spend_eur IS NOT NULL AND spend_eur > 0 AND NOT (data_source = 'auto' AND external_ref LIKE 'ads:%')
+       ${propertyId ? "AND property_id = ?" : ""}`,
+    ).bind(...(propertyId ? [propertyId] : [])).all<{ property_id: number; channel: string; spend_eur: number; start_date: string | null; end_date: string | null; updated_at: string }>(),
+    db.prepare(
+      `SELECT s.platform, SUM(s.spend_eur) AS spend FROM ad_stats_daily s
+       ${propertyId ? "JOIN ad_campaigns c ON c.platform = s.platform AND c.external_id = s.campaign_id AND c.property_id = ?3" : ""}
+       WHERE s.date BETWEEN ?1 AND ?2 GROUP BY s.platform`,
+    ).bind(from, to, ...(propertyId ? [propertyId] : [])).all<{ platform: string; spend: number }>(),
+  ]);
   const out = new Map<ReportChannel, number>();
+  for (const d of daily) {
+    const ch = MARKETING_TO_REPORT[d.platform] ?? "muu";
+    if (d.spend > 0) out.set(ch, (out.get(ch) ?? 0) + d.spend);
+  }
   const today = todayLocal();
   for (const r of results) {
     const start = isDate(r.start_date) ? r.start_date : r.updated_at.slice(0, 10);

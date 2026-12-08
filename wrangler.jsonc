@@ -14,6 +14,8 @@
       "migrations_dir": "migrations"
     }
   ],
+  // Mainosalustojen (Meta, ChatGPT Ads) ja ActiveCampaignin lukujen haku 3 tunnin välein
+  "triggers": { "crons": ["23 */3 * * *"] },
   "vars": {
     // Cloudflare Zero Trust -tiimin osoite (ei salainen)
     "ACCESS_TEAM_DOMAIN": "purple-surf-1e04.cloudflareaccess.com",

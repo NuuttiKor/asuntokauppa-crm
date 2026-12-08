@@ -10,6 +10,7 @@ import { bumpLeads, useApiData, type ContactDetailData, type ContactItem, type T
 import { CONTACT_KINDS, CONTACT_KIND_LABELS, type ContactKind } from "../../../shared/leads";
 import { ContactActions, LIcon, LeadMiniRow, NewLeadModal, ScoreCard, VisitorTimeline, fmtPhone, sourceLabel } from "./common";
 import { ContactAvatar } from "./ContactsView";
+import { OriginCard } from "../mdata/OriginCard";
 
 function InputProp({ label, value, type, onSave }: { label: string; value: string | null; type: string; onSave: (v: string | null) => Promise<boolean> }) {
   const [v, setV] = useState(value ?? "");
@@ -89,6 +90,7 @@ export function ContactDetail({ id }: { id: number }) {
               : <div className="muted small">Ei liidejä.</div>}
           </section>
           <ScoreCard score={c.score} title="Kiinnostus sivustolla" />
+          <OriginCard contactId={c.id} />
           <VisitorTimeline events={events} />
           <Timeline entityType="contact" entityId={c.id} refreshKey={c.updated_at} />
         </main>
