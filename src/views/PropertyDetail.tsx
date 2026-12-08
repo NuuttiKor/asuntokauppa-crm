@@ -7,6 +7,7 @@ import { Icon } from "../components/icons";
 import { Avatar, EmptyState, fmtDate } from "../components/ui";
 import { IssueList } from "./Issues";
 import { PropertyMarketing } from "../components/PropertyMarketing";
+import { PropertyAdsCard } from "./mdata/PropertyAdsCard";
 import { PropertyContracts } from "./contracts";
 import { PropertyInterest } from "./leads/PropertyInterest";
 import { PropertyDrive, PropertySales } from "./sales";
@@ -191,6 +192,7 @@ export function PropertyDetail({ id, onNewIssue }: { id: number; onNewIssue: (d:
           </section>
           <PropertyDrive propertyId={p.id} driveUrl={p.drive_url} />
           <PropertyMarketing propertyId={p.id} />
+          <PropertyAdsCard propertyId={p.id} />
           <PropertyContracts propertyId={p.id} />
           <Timeline entityType="property" entityId={p.id} refreshKey={p.updated_at} />
         </main>
