@@ -13,6 +13,7 @@ import { PropertiesView } from "./views/Properties";
 import { PropertyDetail } from "./views/PropertyDetail";
 import { ActivityView } from "./views/Activity";
 import { TeamView } from "./views/Team";
+import { MarketingView } from "./views/Marketing";
 import { ContractsRoutes } from "./views/contracts";
 import { IntegrationsView } from "./views/integrations/IntegrationsView";
 import { ROLE_LABELS, type Issue } from "../shared/constants";
@@ -24,13 +25,14 @@ import { CallsView } from "./views/leads/CallsView";
 import { LIcon, NewLeadModal, type LIconName, type NewLeadDefaults } from "./views/leads/common";
 import { useCallsCount } from "./leadsStore";
 
-const NAV: { to: string; label: string; icon: "home" | "issues" | "building" | "activity" | "team" | "link" | "doc"; lead?: LIconName }[] = [
+const NAV: { to: string; label: string; icon: "home" | "issues" | "building" | "activity" | "team" | "link" | "megaphone" | "doc"; lead?: LIconName }[] = [
   { to: "/", label: "Etusivu", icon: "home" as const },
   { to: "/liidit", label: "Liidit", icon: "issues", lead: "leads" },
   { to: "/puhelut", label: "Puhelut", icon: "issues", lead: "phone" },
   { to: "/henkilot", label: "Henkilöt", icon: "team", lead: "people" },
   { to: "/tehtavat", label: "Tehtävät", icon: "issues" as const },
   { to: "/kohteet", label: "Kohteet", icon: "building" as const },
+  { to: "/markkinointi", label: "Markkinointi", icon: "megaphone" as const },
   { to: "/kauppakirjat", label: "Kauppakirjat", icon: "doc" as const },
   { to: "/toiminta", label: "Toiminta", icon: "activity" as const },
   { to: "/tiimi", label: "Tiimi", icon: "team" as const },
@@ -63,7 +65,7 @@ export function App() {
       else if (k === "/") { e.preventDefault(); setPalette(true); }
       else if (k === "g") gPressed.current = Date.now();
       else if (Date.now() - gPressed.current < 1000) {
-        const to = { h: "/", t: "/tehtavat", k: "/kohteet", a: "/toiminta", l: "/liidit", p: "/puhelut", e: "/henkilot" }[k];
+        const to = { h: "/", t: "/tehtavat", k: "/kohteet", m: "/markkinointi", a: "/toiminta", l: "/liidit", p: "/puhelut", e: "/henkilot" }[k];
         if (to) navigate(to);
         gPressed.current = 0;
       }
@@ -89,6 +91,7 @@ export function App() {
   else if ((m = match("/tehtavat/:id", path))) content = <IssueDetail id={Number(m.id)} />;
   else if (path === "/kohteet") content = <PropertiesView onNew={() => setNewProperty(true)} />;
   else if ((m = match("/kohteet/:id", path))) content = <PropertyDetail id={Number(m.id)} onNewIssue={openNewIssue} />;
+  else if (path === "/markkinointi" || (m = match("/markkinointi/:tab", path))) content = <MarketingView tab={m?.tab ?? ""} />;
   else if (path.startsWith("/kauppakirjat")) content = <ContractsRoutes path={path} />;
   else if (path === "/toiminta") content = <ActivityView />;
   else if (path === "/tiimi") content = <TeamView />;
@@ -133,7 +136,7 @@ export function App() {
       </nav>
       <div className="content">{content}</div>
       <nav className="tabbar">
-        {NAV.filter((n) => ["/", "/liidit", "/tehtavat", "/kohteet"].includes(n.to)).map((n) => (
+        {NAV.filter((n) => ["/", "/liidit", "/tehtavat", "/kohteet", "/markkinointi"].includes(n.to)).map((n) => (
           <Link key={n.to} to={n.to} className={`tabbar-item ${active(n.to) ? "tabbar-active" : ""}`}>
             {n.lead ? <LIcon name={n.lead} size={20} /> : <Icon name={n.icon} size={20} />}
             <span>{n.label}</span>

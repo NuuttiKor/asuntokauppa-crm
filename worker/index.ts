@@ -4,6 +4,7 @@ import { verifyAccessJwt, nameFromEmail } from "./auth";
 import { ensureMigrated } from "./migrate";
 import { leadRoutes } from "./leads";
 import integrationRoutes from "./integrations/routes";
+import { marketing, marketingIngest } from "./marketing";
 import contracts from "./contracts";
 import {
   ISSUE_STATUSES,
@@ -74,6 +75,9 @@ app.post("/ingest/view", requireIngestToken, async (c) => {
     .run();
   return c.json({ ok: true, property_id: prop.id });
 });
+
+// Markkinoinnin automaattinen data (mainosalustat, ActiveCampaign), ks. worker/marketing.ts
+app.route("/ingest/marketing", marketingIngest);
 
 // ---------------------------------------------------------------------------
 // Kirjautunut käyttäjä
@@ -411,6 +415,8 @@ app.get("/activity", async (c) => {
         WHEN 'issue' THEN (SELECT title FROM issues WHERE id = a.entity_id)
         WHEN 'property' THEN (SELECT title FROM properties WHERE id = a.entity_id)
         WHEN 'user' THEN (SELECT name FROM users WHERE id = a.entity_id)
+        WHEN 'email_send' THEN (SELECT title FROM email_sends WHERE id = a.entity_id)
+        WHEN 'marketing_event' THEN (SELECT title FROM marketing_events WHERE id = a.entity_id)
         WHEN 'lead' THEN (SELECT COALESCE(l.title, c.name, 'Liidi') FROM leads l LEFT JOIN contacts c ON c.id = l.contact_id WHERE l.id = a.entity_id)
         WHEN 'contact' THEN (SELECT COALESCE(name, email, phone) FROM contacts WHERE id = a.entity_id)
         WHEN 'contract' THEN (SELECT title FROM contracts WHERE id = a.entity_id)
@@ -458,6 +464,8 @@ app.post("/import/properties", async (c) => {
 });
 
 app.route("/", integrationRoutes);
+// Markkinoinnin tilannekuva, ks. worker/marketing.ts
+app.route("/marketing", marketing);
 // Kauppakirjat (worker/contracts.ts)
 app.route("/contracts", contracts);
 
