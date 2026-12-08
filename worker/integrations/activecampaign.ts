@@ -221,3 +221,20 @@ export async function acLeadStageChanged(env: AcEnv, leadId: number, _from: stri
     return true;
   });
 }
+
+/** Kaupan ostajat: henkilöt AC:hen ja tunnisteet crm-ostanut + crm-osto-<käyttötarkoitus>, esim. crm-osto-sijoitusasunnoksi. */
+export async function acDealBuyers(env: AcEnv, contactIds: number[], tags: string[]): Promise<void> {
+  await guarded(env, `Kauppa (${contactIds.length} ostajaa)`, async (cfg) => {
+    let did = false;
+    for (const id of contactIds) {
+      const row = await env.DB.prepare("SELECT ac_contact_id, email FROM contacts WHERE id = ?").bind(id)
+        .first<{ ac_contact_id: string | null; email: string | null }>();
+      if (!row?.email) continue; // ilman sähköpostia ei synkronoida
+      const acId = row.ac_contact_id ?? (await syncContact(env, cfg, id));
+      if (!acId) continue;
+      await addTags(env, cfg, acId, ["crm-ostanut", ...tags.map((t) => `crm-osto-${tagSlug(t)}`)]);
+      did = true;
+    }
+    return did;
+  });
+}

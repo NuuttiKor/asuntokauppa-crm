@@ -166,6 +166,38 @@ export interface Deal {
   contract_title?: string | null;
   contract_status?: string | null;
   days_on_market?: number | null;
+  /** Käyttötarkoitus ja omat tägit, esim. "Sijoitusasunnoksi". */
+  tags: string[];
+  /** Kaupan ostajat (ensimmäinen = buyer_contact_id). */
+  buyers: DealBuyer[];
+}
+
+export interface DealBuyer {
+  id: number;
+  name: string | null;
+  email: string | null;
+  phone: string | null;
+  marketing_ok: number;
+}
+
+/** Valmiit käyttötarkoitukset. Kauppaan voi lisätä myös omia tägejä. */
+export const DEAL_TAG_PRESETS = ["Omaan käyttöön", "Sijoitusasunnoksi", "Yritykselle"] as const;
+
+/** Siistii tägit: trimmaa, poistaa tuplat (kirjainkoosta riippumatta), enintään 10 kpl à 40 merkkiä. */
+export function cleanTags(v: unknown): string[] {
+  const raw = Array.isArray(v) ? v : typeof v === "string" ? v.split(/[,;]/) : [];
+  const out: string[] = [];
+  for (const x of raw) {
+    let t = String(x ?? "").replace(/\s+/g, " ").trim().slice(0, 40);
+    if (!t) continue;
+    const preset = DEAL_TAG_PRESETS.find((p) => p.toLowerCase() === t.toLowerCase()
+      || (p === "Omaan käyttöön" && /^(oma|oma(an)? ?käyttö(ön)?|omakäyttö)$/i.test(t))
+      || (p === "Sijoitusasunnoksi" && /^sijoitu(s|s ?asunto|s ?asunnoksi|kseen)$/i.test(t))
+      || (p === "Yritykselle" && /^(yritys|yritykselle|yritysostaja|yhtiö|yhtiölle)$/i.test(t)));
+    if (preset) t = preset;
+    if (!out.some((o) => o.toLowerCase() === t.toLowerCase())) out.push(t);
+  }
+  return out.slice(0, 10);
 }
 
 /** Palkkio euroina: annettu summa tai prosentti velattomasta hinnasta. */
@@ -507,6 +539,9 @@ export interface BuyerRow {
   buyer_phone: string | null;
   buyer_marketing_ok: number | null;
   buyer_purchases: number;
+  /** Kaikki kaupan ostajat ja kunkin ostojen määrä. */
+  buyers: (DealBuyer & { purchases: number })[];
+  tags: string[];
 }
 
 export interface BuyersData {
@@ -514,6 +549,8 @@ export interface BuyersData {
   rows: BuyerRow[];
   summary: { deals: number; buyers: number; marketing_ok: number; without_buyer: number; avg_price: number | null; avg_price_m2: number | null };
   types: string[];
+  /** Kaikki käytössä olevat tägit ja niiden kauppamäärät. */
+  tags: { tag: string; n: number }[];
 }
 
 /** Tuotavan kaupan kentät ja otsikot, joista sarake tunnistetaan. */
@@ -533,6 +570,10 @@ export const DEAL_IMPORT_FIELDS: { key: string; label: string; required?: boolea
   { key: "buyer_name", label: "Ostajan nimi", guesses: ["ostaja", "ostajan nimi", "ostajat", "buyer"] },
   { key: "buyer_email", label: "Ostajan sähköposti", guesses: ["sähköposti", "sahkoposti", "email", "e-mail", "ostajan sähköposti"] },
   { key: "buyer_phone", label: "Ostajan puhelin", guesses: ["puhelin", "puh", "puhelinnumero", "phone", "ostajan puhelin"] },
+  { key: "buyer2_name", label: "Toinen ostaja: nimi", guesses: ["ostaja 2", "toinen ostaja", "ostaja2", "ostaja 2 nimi"] },
+  { key: "buyer2_email", label: "Toinen ostaja: sähköposti", guesses: ["ostaja 2 sähköposti", "sähköposti 2", "email 2", "toisen ostajan sähköposti"] },
+  { key: "buyer2_phone", label: "Toinen ostaja: puhelin", guesses: ["ostaja 2 puhelin", "puhelin 2", "puh 2", "toisen ostajan puhelin"] },
+  { key: "tags", label: "Käyttötarkoitus / tägit", guesses: ["käyttötarkoitus", "kayttotarkoitus", "tägit", "tagit", "tägi", "tag", "tags", "tarkoitus", "sijoitus"] },
   { key: "marketing_ok", label: "Markkinointilupa", guesses: ["markkinointilupa", "lupa", "markkinointi"] },
   { key: "notes", label: "Lisätiedot", guesses: ["lisätiedot", "huom", "muistiinpanot", "notes"] },
 ];

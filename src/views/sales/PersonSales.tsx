@@ -10,7 +10,7 @@ import {
   FINANCING, FINANCING_LABELS, PROPERTY_TYPE_OPTIONS, TIMELINES, TIMELINE_LABELS,
   type BuyerProfile, type Deal, type MatchProperty, type MatchResult, type Offer, type Showing,
 } from "../../../shared/sales";
-import { DealModal, DealRow, Field, InterestBadge, OfferModal, OfferRow, fmtShowingDate, parseEur, useToastError } from "./common";
+import { DealModal, DealRow, Field, TagList, InterestBadge, OfferModal, OfferRow, fmtShowingDate, parseEur, useToastError } from "./common";
 
 const fmtRange = (a: number | null, b: number | null, unit: string, f: (n: number) => string = String) =>
   a != null && b != null ? `${f(a)}–${f(b)} ${unit}` : a != null ? `vähintään ${f(a)} ${unit}` : b != null ? `enintään ${f(b)} ${unit}` : null;
@@ -154,6 +154,10 @@ export function PersonSales({ leadId, contactId, propertyId }: { leadId?: number
   const reload = () => { shows.reload(); offers.reload(); deals.reload(); };
   const mine = (s: Showing) => s.attendees.filter((a) => (leadId && a.lead_id === leadId) || (contactId && a.contact_id === contactId));
   const showList = (shows.data ?? []).filter((s) => mine(s).length);
+  // Henkilön ostot: toteutuneet kaupat, joiden ostajissa hän on, käyttötarkoitukset ja kanssaostajat
+  const bought = contactId ? (deals.data ?? []).filter((d) => d.status === "toteutunut" && d.buyers?.some((b) => b.id === contactId)) : [];
+  const boughtTags = [...new Set(bought.flatMap((d) => d.tags ?? []))];
+  const coBuyers = [...new Map(bought.flatMap((d) => d.buyers ?? []).filter((b) => b.id !== contactId).map((b) => [b.id, b])).values()];
   return (
     <section className="sl-box">
       <div className="section-head">
@@ -173,6 +177,13 @@ export function PersonSales({ leadId, contactId, propertyId }: { leadId?: number
         </ul>
       )}
       {(offers.data ?? []).length > 0 && <div className="sl-rows">{offers.data!.map((o) => <OfferRow key={o.id} o={o} showProperty={!leadId} onOpen={() => setOffer(o)} />)}</div>}
+      {bought.length > 0 && (
+        <div className="sl-bought">
+          <strong>Ostanut {bought.length === 1 ? "yhden asunnon" : `${bought.length} asuntoa`}</strong>
+          <TagList tags={boughtTags} />
+          {coBuyers.length > 0 && <span className="muted small">yhdessä: {coBuyers.map((b, i) => <span key={b.id}>{i > 0 && ", "}<Link to={`/henkilot/${b.id}`} className="sl-link">{b.name || b.email}</Link></span>)}</span>}
+        </div>
+      )}
       {(deals.data ?? []).length > 0 && <div className="sl-rows">{deals.data!.map((d) => <DealRow key={d.id} d={d} onOpen={() => setDeal(d)} />)}</div>}
       {!showList.length && !(offers.data ?? []).length && !(deals.data ?? []).length && (
         <div className="muted small">Ei vielä näyttökäyntejä tai tarjouksia. Kävijät kirjataan kohteen sivulla näytön kohdalla.</div>

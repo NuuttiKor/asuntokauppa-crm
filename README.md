@@ -96,7 +96,13 @@ lasketaan liidin vaiheen muutoksista tapahtumalokissa. Rajapinta: `worker/report
   tarkista sarakkeet ja tuo. Pakolliset: kauppapäivä ja kohde tai osoite. Kauppaan tallennetaan kohteen tiedot, joten
   historia säilyy, vaikka kohdetta ei olisi CRM:ssä. Yksittäisen kaupan voi lisätä myös käsin ilman CRM-kohdetta.
 
-Koodi: `worker/sales.ts`, `worker/drive.ts`, `shared/sales.ts`, `src/views/sales/`, migraatiot `0700_naytot_kaupat.sql` ja `0710_kauppahistoria.sql`.
+- **Ostajat ja käyttötarkoitus kaupalla**: kauppaan voi liittää useamman ostajan (haku CRM:stä tai uusi nimellä, puhelimella
+  ja sähköpostilla; sama sähköposti tai numero liitetään olemassa olevaan henkilöön) ja tägit *Omaan käyttöön*, *Sijoitusasunnoksi*,
+  *Yritykselle* tai omat. Tägit näkyvät ostajan sivulla, ostajien aikajanalla (myös rajauksena) ja menevät ActiveCampaigniin
+  tunnisteina `crm-ostanut` ja `crm-osto-<tägi>` (esim. `crm-osto-sijoitusasunnoksi`), kun kauppa on sovittu tai toteutunut.
+  Kauppakirjasta haettaessa sen ostajat lisätään kauppaan.
+
+Koodi: `worker/sales.ts`, `worker/drive.ts`, `shared/sales.ts`, `src/views/sales/`, migraatiot `0700_naytot_kaupat.sql`, `0710_kauppahistoria.sql` ja `0720_kaupan_ostajat.sql`.
 
 ## Markkinointidata ja liidien alkuperä
 
