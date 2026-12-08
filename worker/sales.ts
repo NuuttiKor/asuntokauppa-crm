@@ -11,9 +11,9 @@ import { fileResponse, serviceAccount, syncProperty, type DriveEnv } from "./dri
 import {
   DEAL_STATUSES, DEAL_STATUS_LABELS, DOC_REQUIREMENTS, INTERESTS, INTEREST_LABELS, MATCH_THRESHOLD, OFFER_STATUSES, OFFER_STATUS_LABELS,
   SHOWING_KINDS, SHOWING_KIND_LABELS, SHOWING_STATUSES, buildChecklist, dealCommission, driveFolderId, isPhoto,
-  cleanTags, matchProperty, propertyKind, propertyRooms,
+  cleanTags, matchProperty, propertyKind, propertyRooms, addressKey, addressMatches,
   type BuyerMatch, type DealBuyer, type BuyerProfile, type BuyerRow, type Deal, type DriveFile, type ForecastRow, type MatchProperty, type PropertyDriveData,
-  type SalesSummary, type Showing,
+  type SalesSummary, type Showing, type ImportMatch,
 } from "../shared/sales";
 
 type Env = DriveEnv & { DB: D1Database };
@@ -1049,12 +1049,39 @@ sales.post("/deals/import", async (c) => {
   if (!rows.length) fail(400, "Ei tuotavia rivejä");
   const dry = b.dry_run === true;
   const result = { created: 0, skipped: 0, linked: 0, buyers_created: 0, errors: [] as { row: number; error: string }[] };
-  const { results: props } = await db.prepare("SELECT id, address FROM properties WHERE address IS NOT NULL").all<{ id: number; address: string | null }>();
-  // Kytketään CRM-kohteeseen vain täsmälleen samalla osoitteella (nimet ovat usein yleisiä, esim. "Kaksio, Kallio").
-  const findProp = (addr: string | null) => {
+  const { results: props } = await db.prepare(
+    `SELECT p.id, p.title, p.address, p.status, p.room_count, p.rooms,
+            EXISTS (SELECT 1 FROM deals d WHERE d.property_id = p.id AND d.status != 'peruttu') AS has_deal
+     FROM properties p WHERE p.address IS NOT NULL OR p.title IS NOT NULL`,
+  ).all<{ id: number; title: string; address: string | null; status: string; room_count: string | null; rooms: string | null; has_deal: number }>();
+  const keyed = props.map((p) => ({ ...p, key: addressKey(p.address) ?? addressKey(p.title), n: propertyRooms(p) }));
+  const used = new Set<number>();
+  const statusRank: Record<string, number> = { myyty: 0, arkisto: 1, varattu: 2 };
+  /** Kytketään CRM-kohteeseen: 1) täsmälleen sama osoite, 2) väljä osoitevertailu myytyihin kohteisiin, joilla ei ole vielä kauppaa.
+   *  Väljässä vertailussa kytketään automaattisesti vain, jos ehdokkaita on yksi; muuten käyttäjä valitsee tuonti-ikkunassa. */
+  const matchProp = (r: Record<string, unknown>, rowNo: number): ImportMatch => {
+    const chosen = r.property_id;
+    if (chosen === "none" || chosen === 0) return { row: rowNo, property_id: null, how: null, candidates: [] };
+    if (chosen != null && chosen !== "") {
+      const p = props.find((x) => x.id === Number(chosen));
+      if (!p) throw new SalesError(400, "Valittua CRM-kohdetta ei löytynyt");
+      return { row: rowNo, property_id: p.id, how: "valittu", candidates: [] };
+    }
+    const addr = clip(r.address, 200) ?? clip(r.title, 200);
     const a = addr ? normTxt(addr) : null;
-    return a ? props.find((p) => p.address && normTxt(p.address) === a)?.id ?? null : null;
+    const exact = a ? props.find((p) => p.address && normTxt(p.address) === a) : undefined;
+    if (exact) return { row: rowNo, property_id: exact.id, how: "osoite", candidates: [] };
+    const k = addressKey(addr);
+    if (!k) return { row: rowNo, property_id: null, how: null, candidates: [] };
+    const rooms = r.room_count != null && r.room_count !== "" ? Math.floor(Number(String(r.room_count).replace(",", "."))) || null : null;
+    const cands = keyed
+      .filter((p) => p.key && addressMatches(k, p.key) && !p.has_deal && p.status in statusRank && !(rooms && p.n && rooms !== p.n))
+      .sort((x, y) => statusRank[x.status] - statusRank[y.status] || x.id - y.id)
+      .map((p) => ({ id: p.id, title: p.title, address: p.address, status: p.status, rooms: p.n }));
+    const free = cands.filter((c) => !used.has(c.id));
+    return { row: rowNo, property_id: free.length === 1 && cands.length === 1 ? free[0].id : null, how: free.length === 1 && cands.length === 1 ? "arvio" : null, candidates: cands };
   };
+  const matches: ImportMatch[] = [];
   const before = (await db.prepare("SELECT COUNT(*) AS n FROM contacts").first<{ n: number }>())?.n ?? 0;
   for (let i = 0; i < rows.length; i++) {
     const r = rows[i];
@@ -1079,9 +1106,11 @@ sales.post("/deals/import", async (c) => {
            LIMIT 1`,
         ).bind(address, title ?? address, email).first();
       if (dup) { result.skipped++; continue; }
+      const match = matchProp(r, i + 1);
+      if (match.property_id) { used.add(match.property_id); result.linked++; }
+      if (match.property_id || match.candidates.length) matches.push(match);
       if (dry) { result.created++; continue; }
-      const propertyId = findProp(address);
-      if (propertyId) result.linked++;
+      const propertyId = match.property_id;
       const buyers = [
         { name: r.buyer_name, email: r.buyer_email, phone: r.buyer_phone, marketing_ok: truthy(r.marketing_ok) },
         { name: r.buyer2_name, email: r.buyer2_email, phone: r.buyer2_phone, marketing_ok: truthy(r.marketing_ok) },
@@ -1107,7 +1136,7 @@ sales.post("/deals/import", async (c) => {
         .bind(me, me, JSON.stringify({ kuvaus: [null, `toi ${result.created} vanhaa kauppaa taulukosta (${result.buyers_created} uutta ostajaa)`] })).run();
     }
   }
-  return c.json(result);
+  return c.json({ ...result, matches });
 });
 
 // ---------------------------------------------------------------------------
