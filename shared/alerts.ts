@@ -26,9 +26,30 @@ export interface AlertCriteria {
   rooms_max: number | null;
   size_min: number | null;
   price_max: number | null;
+  /** v2 (Myytävät kohteet -sivun hakuvahti): hintahaitarin alaraja ja suurin koko. */
+  price_min?: number | null;
+  size_max?: number | null;
 }
 
-export interface SavedSearch extends AlertCriteria {
+/** Toivotut ominaisuudet, joista kävijä voi valita. Ei käytetä kohteen poissulkuun (kohteilta ei ole näitä tietoja), vaan myyjälle. */
+export const ALERT_EXTRAS = [
+  "Parveke tai terassi", "Oma piha", "Sauna", "Hissi", "Autopaikka", "Lemmikit sallittu",
+  "Remontoitu", "Uudiskohde", "Ylin kerros", "Hyvät liikenneyhteydet", "Lähellä koulua tai päiväkotia", "Meren tai järven läheisyys",
+] as const;
+export const ALERT_TIMELINES = ["Heti", "1–3 kuukauden sisällä", "3–6 kuukauden sisällä", "Myöhemmin, katselen vielä"] as const;
+export const ALERT_FINANCING = ["Lainalupaus on valmiina", "Rahoitus selvitettävänä", "Oma rahoitus", "Nykyinen asunto pitää myydä ensin"] as const;
+export const ALERT_PURPOSES = ["Omaan käyttöön", "Sijoitusasunnoksi", "Yritykselle"] as const;
+
+/** Hakuvahdin lisätiedot myyjälle (v2). */
+export interface AlertDetails {
+  extras: string[];
+  notes: string | null;
+  timeline: string | null;
+  financing: string | null;
+  purpose: string | null;
+}
+
+export interface SavedSearch extends AlertCriteria, AlertDetails {
   id: number;
   contact_id: number;
   status: AlertStatus;
@@ -41,6 +62,11 @@ export interface SavedSearch extends AlertCriteria {
   cancelled_at: string | null;
   last_sent_at: string | null;
   created_by: number | null;
+  /** 1 = lähetetään automaattiset kohdeviestit, 0 = myyjä ottaa yhteyttä henkilökohtaisesti. */
+  auto_email: number;
+  lead_id: number | null;
+  /** Hakuvahdin liidin vaihe (uusi = myyjä ei ole vielä ollut yhteydessä). */
+  lead_stage?: string | null;
   sent_count: number;
   click_count: number;
 }
@@ -79,6 +105,8 @@ export interface PropertyAlerts {
 
 export interface AlertsOverview {
   counts: Record<AlertStatus, number>;
+  /** Henkilökohtaiset hakuvahdit, joiden liidiin ei ole vielä otettu yhteyttä. */
+  awaiting_contact: number;
   sent_30d: number;
   clicks_30d: number;
   favorites_30d: number;
@@ -125,12 +153,14 @@ export function matchesAlert(c: AlertCriteria, p: AlertProperty): boolean {
   }
   const price = p.price ?? p.sale_price;
   if (c.price_max != null && price != null && price > c.price_max * 1.05) return false;
+  if (c.price_min != null && price != null && price < c.price_min * 0.9) return false;
   const rooms = roomsOf(p);
   if (rooms != null) {
     if (c.rooms_min != null && rooms < c.rooms_min) return false;
     if (c.rooms_max != null && rooms > c.rooms_max) return false;
   }
   if (c.size_min != null && p.size_m2 != null && p.size_m2 < c.size_min * 0.95) return false;
+  if (c.size_max != null && p.size_m2 != null && p.size_m2 > c.size_max * 1.05) return false;
   return true;
 }
 
@@ -141,12 +171,18 @@ export function criteriaSummary(c: AlertCriteria): string[] {
   const rooms = c.rooms_min != null && c.rooms_max != null
     ? (c.rooms_min === c.rooms_max ? `${c.rooms_min} h` : `${c.rooms_min}–${c.rooms_max} h`)
     : c.rooms_min != null ? `väh. ${c.rooms_min} h` : c.rooms_max != null ? `enint. ${c.rooms_max} h` : null;
+  const smin = c.size_min ?? null, smax = c.size_max ?? null;
+  const size = smin != null && smax != null ? `${smin.toLocaleString("fi-FI")}–${smax.toLocaleString("fi-FI")} m²`
+    : smin != null ? `väh. ${smin.toLocaleString("fi-FI")} m²` : smax != null ? `enint. ${smax.toLocaleString("fi-FI")} m²` : null;
+  const pmin = c.price_min ?? null, pmax = c.price_max ?? null;
+  const price = pmin != null && pmax != null ? `${fmtEur(pmin).replace(" €", "")}–${fmtEur(pmax)}`
+    : pmin != null ? `väh. ${fmtEur(pmin)}` : pmax != null ? `enint. ${fmtEur(pmax)}` : null;
   return [
     c.areas.length ? c.areas.join(", ") : null,
     c.property_types.length ? c.property_types.join(", ") : null,
     rooms,
-    c.size_min != null ? `väh. ${c.size_min.toLocaleString("fi-FI")} m²` : null,
-    c.price_max != null ? `enint. ${fmtEur(c.price_max)}` : null,
+    size,
+    price,
   ].filter((x): x is string => !!x);
 }
 
@@ -165,15 +201,54 @@ export function cleanCriteria(raw: unknown): AlertCriteria {
   if (rmin != null) rmin = Math.round(rmin);
   if (rmax != null) rmax = Math.round(rmax);
   if (rmin != null && rmax != null && rmax < rmin) [rmin, rmax] = [rmax, rmin];
-  const price = num(o.price_max, 100_000_000);
-  return {
+  let pmin = num(o.price_min, 100_000_000);
+  let pmax = num(o.price_max, 100_000_000);
+  if (pmin != null && pmax != null && pmax < pmin) [pmin, pmax] = [pmax, pmin];
+  let smin = num(o.size_min, 100_000);
+  let smax = num(o.size_max, 100_000);
+  if (smin != null && smax != null && smax < smin) [smin, smax] = [smax, smin];
+  const out: AlertCriteria = {
     areas: [...new Set(list(o.areas))],
     property_types: [...new Set(list(o.property_types))],
     rooms_min: rmin,
     rooms_max: rmax,
-    size_min: num(o.size_min, 100_000),
-    price_max: price == null ? null : Math.round(price),
+    size_min: smin,
+    price_max: pmax == null ? null : Math.round(pmax),
   };
+  // Uudet kentät vain kun ne on annettu, jotta vanhojen hakuvahtien tunniste (criteriaKey) pysyy samana.
+  if (pmin != null) out.price_min = Math.round(pmin);
+  if (smax != null) out.size_max = smax;
+  return out;
+}
+
+/** Puhdistaa hakuvahdin lisätiedot (ominaisuudet, omat huomiot, aikataulu, rahoitus, käyttötarkoitus). */
+export function cleanDetails(raw: unknown): AlertDetails {
+  const o = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  const pick = (v: unknown, allowed: readonly string[]) => {
+    const s = typeof v === "string" ? v.trim() : "";
+    return allowed.includes(s) ? s : null;
+  };
+  const extras = (Array.isArray(o.extras) ? o.extras : []).map((x) => String(x).trim())
+    .filter((x) => (ALERT_EXTRAS as readonly string[]).includes(x));
+  const notes = typeof o.notes === "string" ? o.notes.replace(/\r\n?/g, "\n").trim().slice(0, 2000) : "";
+  return {
+    extras: [...new Set(extras)],
+    notes: notes || null,
+    timeline: pick(o.timeline, ALERT_TIMELINES),
+    financing: pick(o.financing, ALERT_FINANCING),
+    purpose: pick(o.purpose, ALERT_PURPOSES),
+  };
+}
+
+/** Lisätiedot luettavaksi tekstiksi (liidin viesti ja ostajan hakutoiveet). */
+export function detailsText(d: AlertDetails): string {
+  return [
+    d.purpose ? `Käyttötarkoitus: ${d.purpose}` : null,
+    d.timeline ? `Aikataulu: ${d.timeline}` : null,
+    d.financing ? `Rahoitus: ${d.financing}` : null,
+    d.extras.length ? `Toiveet: ${d.extras.join(", ")}` : null,
+    d.notes ? `Omat huomiot: ${d.notes}` : null,
+  ].filter(Boolean).join("\n");
 }
 
 export const criteriaKey = (c: AlertCriteria) => JSON.stringify({

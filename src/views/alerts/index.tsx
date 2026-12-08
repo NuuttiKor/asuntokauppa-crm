@@ -24,6 +24,30 @@ function Criteria({ a }: { a: SavedSearch }) {
   );
 }
 
+/** Kävijän kertomat lisätiedot (Myytävät kohteet -sivun hakuvahti) ja yhteydenoton tila. */
+function AlertDetails({ a }: { a: SavedSearch }) {
+  const facts = [a.purpose, a.timeline ? `Aikataulu: ${a.timeline.toLowerCase()}` : null, a.financing].filter(Boolean) as string[];
+  if (!facts.length && !a.extras.length && !a.notes) return null;
+  return (
+    <div className="al-details">
+      {facts.length > 0 && <div className="small">{facts.join(" · ")}</div>}
+      {a.extras.length > 0 && <div className="al-crit">{a.extras.map((x) => <span key={x} className="chip al-extra">{x}</span>)}</div>}
+      {a.notes && <blockquote className="al-notes">{a.notes}</blockquote>}
+    </div>
+  );
+}
+
+function ModeLine({ a }: { a: SavedSearch }) {
+  if (a.auto_email) return <span className="muted small">{ALERT_FREQUENCY_LABELS[a.frequency]}</span>;
+  const waiting = a.status === "voimassa" && a.lead_stage === "uusi";
+  return (
+    <>
+      <span className={`al-mode ${waiting ? "al-mode-wait" : ""}`}>{waiting ? "Odottaa yhteydenottoa" : "Henkilökohtainen yhteydenotto"}</span>
+      {a.lead_id && <Link to={`/liidit/${a.lead_id}`} className="sl-ok-pill">Liidi</Link>}
+    </>
+  );
+}
+
 function AlertActions({ a, onDone }: { a: SavedSearch; onDone: () => void }) {
   const { toast } = useStore();
   const [busy, setBusy] = useState(false);
@@ -39,7 +63,7 @@ function AlertActions({ a, onDone }: { a: SavedSearch; onDone: () => void }) {
       {a.status === "voimassa" && <button className="btn btn-small" disabled={busy} onClick={() => set("tauolla", "Hakuvahti tauolla")}>Tauolle</button>}
       {a.status === "tauolla" && <button className="btn btn-small" disabled={busy} onClick={() => set("voimassa", "Hakuvahti käynnissä")}>Jatka</button>}
       <button className="btn btn-small" disabled={busy}
-        onClick={() => window.confirm("Perutaanko hakuvahti? Asiakas ei saa enää viestejä tästä hausta.") && set("peruttu", "Hakuvahti peruttu")}>Peru</button>
+        onClick={() => window.confirm(a.auto_email ? "Perutaanko hakuvahti? Asiakas ei saa enää viestejä tästä hausta." : "Perutaanko hakuvahti? Henkilö ei enää näy tämän haun sopivissa ostajissa.") && set("peruttu", "Hakuvahti peruttu")}>Peru</button>
     </div>
   );
 }
@@ -56,11 +80,12 @@ export function ContactAlertsBox({ contactId }: { contactId: number }) {
           <div className="al-row-top">
             <strong>Hakuvahti</strong>
             <StatusBadge s={a.status} />
-            <span className="muted small">{ALERT_FREQUENCY_LABELS[a.frequency]}</span>
+            <ModeLine a={a} />
           </div>
           <Criteria a={a} />
+          <AlertDetails a={a} />
           <div className="muted small al-meta">
-            <span>Tilattu {fmtDate(a.created_at)}</span>
+            <span>Jätetty {fmtDate(a.created_at)}</span>
             {a.sent_count > 0 && <span>{a.sent_count} kohdetta lähetetty, {a.click_count} avattu</span>}
             {a.last_sent_at && <span>viimeksi {fmtDate(a.last_sent_at)}</span>}
             {a.newsletter ? <span>Antoi luvan uutiskirjeeseen</span> : null}
@@ -157,7 +182,7 @@ export function PropertyAlertsBox({ propertyId }: { propertyId: number }) {
         <div className="sl-subhead">Hakuvahdit, joihin kohde sopii</div>
         <PeopleList people={data.matching_people} propertyId={propertyId} reason="hakuvahti" onDone={reload}
           empty="Yksikään voimassa oleva hakuvahti ei vastaa tätä kohdetta." />
-        {data.matching > 0 && <p className="muted small al-hint">Kun kohde on myynnissä sivustolla, he saavat siitä sähköpostin automaattisesti.</p>}
+        {data.matching > 0 && <p className="muted small al-hint">He ovat pyytäneet henkilökohtaista yhteydenottoa, kun heidän toiveitaan vastaava kohde tulee myyntiin. Soita ja tarjoa kohdetta.</p>}
       </div>
     </section>
   );
@@ -174,14 +199,16 @@ export function AlertsTab() {
       <div className="sl-box al-overview">
         <div className="al-kpis">
           <div><span className="sl-num">{data.counts.voimassa}</span><span className="muted small">voimassa</span></div>
-          <div><span className="sl-num">{data.counts.vahvistamatta}</span><span className="muted small">odottaa vahvistusta</span></div>
+          <div className={data.awaiting_contact ? "al-kpi-warn" : ""}><span className="sl-num">{data.awaiting_contact}</span><span className="muted small">odottaa yhteydenottoa</span></div>
+          {data.counts.vahvistamatta > 0 && <div><span className="sl-num">{data.counts.vahvistamatta}</span><span className="muted small">odottaa vahvistusta</span></div>}
           <div><span className="sl-num">{data.sent_30d}</span><span className="muted small">kohdetta lähetetty 30 pv</span></div>
           <div><span className="sl-num">{data.clicks_30d}</span><span className="muted small">avausta 30 pv</span></div>
           <div><span className="sl-num">{data.favorites_30d}</span><span className="muted small">uutta suosikkia 30 pv</span></div>
         </div>
         <p className="muted small al-hint">
-          Kävijät tilaavat hakuvahdin asuntokauppa.comin kohdelistalta. Tilaus vahvistetaan sähköpostista, minkä jälkeen henkilö saa
-          uudet hakuaan vastaavat kohteet sähköpostiin, ja hänen hakutoiveensa kirjataan CRM:ään.
+          Kävijät jättävät hakuvahdin asuntokauppa.comin Myytävät kohteet -sivulla: toiveet, hintahaitarin ja omat huomionsa. Jokaisesta
+          tulee liidi, ja toiveet kirjataan henkilön hakutoiveiksi. Kun sopiva kohde tulee myyntiin, henkilö näkyy kohteen sivulla ja
+          ostajaehdotuksissa, ja hänelle tarjotaan kohdetta henkilökohtaisesti.
         </p>
       </div>
       {data.top_favorites.length > 0 && (
@@ -212,12 +239,13 @@ export function AlertsTab() {
               <div className="al-row-top">
                 <Link to={`/henkilot/${a.contact_id}`} className="sl-link"><strong>{a.name || a.email}</strong></Link>
                 <StatusBadge s={a.status} />
-                <span className="muted small">{ALERT_FREQUENCY_LABELS[a.frequency]}</span>
+                <ModeLine a={a} />
               </div>
               <Criteria a={a} />
+              <AlertDetails a={a} />
               <div className="muted small al-meta">
-                <span>Tilattu {fmtDate(a.created_at)}</span>
-                <span>{a.sent_count} lähetetty, {a.click_count} avattu</span>
+                <span>Jätetty {fmtDate(a.created_at)}</span>
+                {a.auto_email ? <span>{a.sent_count} lähetetty, {a.click_count} avattu</span> : null}
               </div>
               <AlertActions a={a} onDone={reload} />
             </div>
