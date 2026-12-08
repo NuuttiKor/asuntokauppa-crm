@@ -434,7 +434,8 @@ export function DealModal({ deal, defaults, onClose, onSaved }: {
     price: eurInput(init.price),
     listing_price: eurInput(init.listing_price ?? properties.find((p) => p.id === init.property_id)?.price),
     listed_date: init.listed_date ?? "",
-    closing_date: init.closing_date ?? (init.status === "toteutunut" || !init.status ? todayIso() : ""),
+    // Tallennetulla kaupalla tyhjä päivä pysyy tyhjänä (vanha kauppa, päivä täydennetään myöhemmin).
+    closing_date: init.closing_date ?? (!init.id && (init.status === "toteutunut" || !init.status) ? todayIso() : ""),
     expected_date: init.expected_date ?? "",
     probability: String(init.probability ?? 50),
     commission_mode: init.commission_eur != null ? "eur" : "pct",
@@ -585,7 +586,7 @@ export function DealModal({ deal, defaults, onClose, onSaved }: {
           <Field label="Markkinoille"><input type="date" value={f.listed_date} onChange={set("listed_date")} title="Jätä tyhjäksi, niin päivä haetaan markkinoinnista" /></Field>
           {open
             ? <Field label="Arvioitu kauppapäivä"><input type="date" value={f.expected_date} onChange={set("expected_date")} /></Field>
-            : <Field label="Kauppapäivä"><input type="date" value={f.closing_date} onChange={set("closing_date")} /></Field>}
+            : <Field label={f.closing_date ? "Kauppapäivä" : "Kauppapäivä (puuttuu)"}><input type="date" value={f.closing_date} onChange={set("closing_date")} /></Field>}
           {open && (
             <Field label={`Todennäköisyys ${f.probability} %`}>
               <input type="range" min={0} max={100} step={5} value={f.probability} onChange={set("probability")} />
@@ -654,7 +655,7 @@ export function DealRow({ d, onOpen, showProperty = true }: { d: Deal; onOpen: (
         <DealBadge status={d.status} />
         <TagList tags={d.tags ?? []} />
         <span className="muted small">
-          {d.status === "toteutunut" ? fmtDate(d.closing_date) : d.expected_date ? `arvio ${fmtDate(d.expected_date)} · ${d.probability} %` : `${d.probability} %`}
+          {d.status === "toteutunut" ? (d.closing_date ? fmtDate(d.closing_date) : "kauppapäivä puuttuu") : d.expected_date ? `arvio ${fmtDate(d.expected_date)} · ${d.probability} %` : `${d.probability} %`}
           {c != null ? ` · palkkio ${fmtEur(c)}` : ""}{d.days_on_market != null && d.status === "toteutunut" ? ` · ${d.days_on_market} pv` : ""}
           {d.owner_id ? ` · ${userName(d.owner_id)}` : ""}
         </span>

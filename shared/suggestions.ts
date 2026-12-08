@@ -39,7 +39,7 @@ export const REPEAT_BUYER_TAGS = ["Sijoitusasunnoksi", "Yritykselle"];
 export interface PastPurchase {
   deal_id: number;
   property_id: number | null;
-  closing_date: string;
+  closing_date: string | null;
   title: string | null;
   address: string | null;
   postal_code: string | null;
@@ -203,7 +203,7 @@ export interface Suggestion {
   property_title: string;
   property_owner_id: number | null;
   /** Aiempi osto, jos kind = aiempi_ostaja */
-  purchase: { closing_date: string; summary: string; ago: string; tags: string[] } | null;
+  purchase: { closing_date: string | null; summary: string; ago: string; tags: string[] } | null;
 }
 
 export interface PropertySuggestionGroup {
