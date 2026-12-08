@@ -9,6 +9,7 @@ import { IssueList } from "./Issues";
 import { PropertyMarketing } from "../components/PropertyMarketing";
 import { PropertyContracts } from "./contracts";
 import { PropertyInterest } from "./leads/PropertyInterest";
+import { PropertyDrive, PropertySales } from "./sales";
 import { PROPERTY_STATUSES, PROPERTY_STATUS_LABELS, type Issue, type Property } from "../../shared/constants";
 import { SYNC_FIELDS, statusToSite } from "../../shared/propertySync";
 
@@ -179,6 +180,7 @@ export function PropertyDetail({ id, onNewIssue }: { id: number; onNewIssue: (d:
           <WebsiteBox p={p} save={save} />
           <ViewsChart propertyId={p.id} total={p.views_total ?? 0} week={p.views_7d ?? 0} />
           <PropertyInterest propertyId={p.id} />
+          <PropertySales propertyId={p.id} />
           <section>
             <div className="section-head">
               <h3 className="section-title">Tehtävät</h3>
@@ -186,6 +188,7 @@ export function PropertyDetail({ id, onNewIssue }: { id: number; onNewIssue: (d:
             </div>
             <IssueList issues={related} />
           </section>
+          <PropertyDrive propertyId={p.id} driveUrl={p.drive_url} />
           <PropertyMarketing propertyId={p.id} />
           <PropertyContracts propertyId={p.id} />
           <Timeline entityType="property" entityId={p.id} refreshKey={p.updated_at} />
