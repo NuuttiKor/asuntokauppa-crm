@@ -92,7 +92,7 @@ export function MarketingIntegrations() {
       <div className="md-toolbar">
         <h3 className="integ-section" style={{ margin: 0 }}>Markkinointidata</h3>
         <span className="spacer" />
-        <span className="md-muted">Automaattinen haku 3 tunnin välein{s.cron_last ? `, viimeksi ${fmtRelative(s.cron_last)}` : ""}</span>
+        <span className="md-muted">Haku taustalla 3 tunnin välein CRM:n ollessa käytössä{s.cron_last ? `, viimeksi ${fmtRelative(s.cron_last)}` : ""}</span>
         <button className="btn btn-small" onClick={syncNow} disabled={busy}>{busy ? "Haetaan…" : "Hae luvut nyt"}</button>
       </div>
       <p className="integ-lead small">

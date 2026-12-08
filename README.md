@@ -108,7 +108,7 @@ Koodi: `worker/sales.ts`, `worker/drive.ts`, `shared/sales.ts`, `src/views/sales
 - **Kohteen sivulla** *Mainonta, kävijät ja haut*. Kohteeseen kytkettyjen kampanjoiden luvut kootaan myös markkinoinnin kanaviin
   (`data_source = auto`) ja raportit käyttävät mainostilien tarkkoja päiväkuluja.
 - Kytkennät ja ohjeet: **Asetukset → Integraatiot → Markkinointidata**.
-  - Meta: `META_ACCESS_TOKEN` (Secret, järjestelmäkäyttäjän tunnus, `ads_read`) ja `META_AD_ACCOUNT_ID`. Haetaan 3 tunnin välein (cron).
+  - Meta: `META_ACCESS_TOKEN` (Secret, järjestelmäkäyttäjän tunnus, `ads_read`) ja `META_AD_ACCOUNT_ID`. Haetaan taustalla enintään 3 tunnin välein, kun joku käyttää CRM:ää (ei cron-triggeriä, koska se kaatoi automaattisen julkaisun).
   - ChatGPT Ads: `CHATGPT_ADS_API_KEY` (Secret). Haetaan 3 tunnin välein.
   - Google Ads ja GA4 + Search Console: valmiit skriptit Integraatiot-sivulla (Google Ads -skripti ja Google Apps Script),
     jotka lähettävät tiedot polkuihin `/api/ingest/mdata/ads` ja `/api/ingest/mdata/web` skriptiavaimella. Kehittäjätunnuksia ei tarvita.
