@@ -7,6 +7,7 @@
 // Kun kohdetta muokataan CRM:ssä, notifySite() pyytää sivustoa päivittämään kohdelistansa heti.
 
 import { Hono } from "hono";
+import { ingestTokenOk } from "./security";
 import type { Context } from "hono";
 import {
   SYNC_FIELDS, SYNC_COLUMNS, coerce, statusFromSite, statusToSite, crmKohdeId,
@@ -33,9 +34,7 @@ export function parseCrmFields(v: unknown): string[] {
 }
 
 function auth(c: C) {
-  const token = c.env.INGEST_TOKEN;
-  const given = c.req.header("authorization")?.replace(/^Bearer\s+/i, "");
-  return !!token && !!given && given === token;
+  return ingestTokenOk(c.env.INGEST_TOKEN, c.req.header("authorization"));
 }
 
 // Sivuston kohde -> CRM:n sarakkeet

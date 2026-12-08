@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import type { Context, Next } from "hono";
 import { verifyAccessJwt, nameFromEmail } from "./auth";
+import { apiSecurityHeaders, auditTarget, ingestTokenOk, isLocalRequest, sameOriginOnly, writeAudit } from "./security";
 import { ensureMigrated } from "./migrate";
 import { leadRoutes } from "./leads";
 import integrationRoutes from "./integrations/routes";
@@ -53,6 +54,9 @@ app.onError((err, c) => {
   return c.json({ error: "Palvelinvirhe" }, 500);
 });
 
+// Tietoturvaotsakkeet ja välimuistin esto kaikkiin rajapinnan vastauksiin (worker/security.ts)
+app.use("*", apiSecurityHeaders);
+
 app.use("*", async (c, next) => {
   await ensureMigrated(c.env.DB);
   // Aamukoosteet ja myyjäraportit lähetetään taustalla, kun ne erääntyvät (ks. worker/digests/index.ts).
@@ -69,9 +73,7 @@ app.use("*", async (c, next) => {
 // ---------------------------------------------------------------------------
 
 async function requireIngestToken(c: C, next: Next) {
-  const token = c.env.INGEST_TOKEN;
-  const given = c.req.header("authorization")?.replace(/^Bearer\s+/i, "");
-  if (!token || !given || given !== token) throw new HttpError(401, "Virheellinen integraatiotunniste");
+  if (!ingestTokenOk(c.env.INGEST_TOKEN, c.req.header("authorization"))) throw new HttpError(401, "Virheellinen integraatiotunniste");
   await next();
 }
 
@@ -110,8 +112,11 @@ app.route("/ingest/alerts", alertsIngest);
 
 app.use("*", async (c, next) => {
   if (c.req.path.startsWith("/api/ingest/")) return next();
+  const csrf = sameOriginOnly(c);
+  if (csrf) throw new HttpError(403, csrf);
   let email: string | null = null;
-  if (c.env.DEV_USER_EMAIL) {
+  // DEV_USER_EMAIL ohittaa kirjautumisen vain paikallisessa kehityksessä, ei koskaan julkisessa osoitteessa.
+  if (c.env.DEV_USER_EMAIL && isLocalRequest(c.req.url)) {
     email = c.env.DEV_USER_EMAIL.toLowerCase();
   } else {
     if (!c.env.ACCESS_TEAM_DOMAIN) {
@@ -138,18 +143,40 @@ app.use("*", async (c, next) => {
   }
   let user = await c.env.DB.prepare("SELECT * FROM users WHERE email = ?").bind(email).first<User>();
   if (!user) {
-    // Ensimmäinen kirjautuja saa ylläpitäjän oikeudet.
+    // Ensimmäinen kirjautuja saa ylläpitäjän oikeudet. Muut uudet tunnukset luodaan suljettuina:
+    // ylläpitäjä ottaa ne käyttöön Tiimi-sivulla, joten pelkkä @ap-kodit.fi-osoite ei avaa asiakastietoja.
     const count = await c.env.DB.prepare("SELECT COUNT(*) AS n FROM users").first<{ n: number }>();
     const isAdmin = (count?.n ?? 0) === 0 ? 1 : 0;
     user = await c.env.DB.prepare(
-      "INSERT INTO users (email, name, role, is_admin) VALUES (?, ?, ?, ?) RETURNING *",
+      "INSERT INTO users (email, name, role, is_admin, active) VALUES (?, ?, ?, ?, ?) RETURNING *",
     )
-      .bind(email, nameFromEmail(email), isAdmin ? "johto" : "myynti", isAdmin)
+      .bind(email, nameFromEmail(email), isAdmin ? "johto" : "myynti", isAdmin, isAdmin)
       .first<User>();
   }
-  if (!user || !user.active) throw new HttpError(403, "Käyttäjätunnus ei ole käytössä");
+  if (!user || !user.active) {
+    throw new HttpError(403, `Tunnus ${email} odottaa ylläpitäjän hyväksyntää. Pyydä ylläpitäjää ottamaan se käyttöön CRM:n Tiimi-sivulla.`);
+  }
   c.set("user", user);
   await next();
+  // Henkilötietojen katselu ja vienti kirjataan käyttölokiin (ei hidasta vastausta).
+  const what = auditTarget(c.req.path);
+  if (what && c.req.method === "GET") {
+    const u = new URL(c.req.url);
+    const p = writeAudit(c.env.DB, {
+      userId: user.id,
+      method: c.req.method,
+      path: c.req.path,
+      query: u.search,
+      what,
+      status: c.res.status,
+      ip: c.req.header("cf-connecting-ip") ?? null,
+    }).catch((e) => console.error("access_log", e));
+    try {
+      c.executionCtx.waitUntil(p);
+    } catch {
+      await p;
+    }
+  }
 });
 
 async function logActivity(
@@ -209,6 +236,18 @@ app.route("/", leadRoutes);
 
 app.get("/users", async (c) => {
   const { results } = await c.env.DB.prepare("SELECT * FROM users ORDER BY active DESC, name").all<User>();
+  return c.json(results);
+});
+
+// Käyttöloki (ylläpitäjä): kuka katsoi tai vei henkilötietoja. GET /api/access-log?user_id=
+app.get("/access-log", async (c) => {
+  if (!c.get("user").is_admin) throw new HttpError(403, "Vain ylläpitäjä näkee käyttölokin");
+  const userId = Number(c.req.query("user_id")) || null;
+  const { results } = await c.env.DB.prepare(
+    `SELECT a.id, a.at, a.what, a.path, a.query, a.status, a.ip, u.name AS user_name, u.email AS user_email
+     FROM access_log a JOIN users u ON u.id = a.user_id
+     WHERE (?1 IS NULL OR a.user_id = ?1) ORDER BY a.id DESC LIMIT 300`,
+  ).bind(userId).all();
   return c.json(results);
 });
 

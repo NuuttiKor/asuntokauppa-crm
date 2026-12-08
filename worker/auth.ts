@@ -8,9 +8,9 @@ interface Jwk extends JsonWebKey {
 
 let jwksCache: { domain: string; keys: Jwk[]; fetchedAt: number } | null = null;
 
-async function getKeys(teamDomain: string): Promise<Jwk[]> {
+async function getKeys(teamDomain: string, force = false): Promise<Jwk[]> {
   const now = Date.now();
-  if (jwksCache && jwksCache.domain === teamDomain && now - jwksCache.fetchedAt < 60 * 60 * 1000) {
+  if (!force && jwksCache && jwksCache.domain === teamDomain && now - jwksCache.fetchedAt < 60 * 60 * 1000) {
     return jwksCache.keys;
   }
   const res = await fetch(`https://${teamDomain}/cdn-cgi/access/certs`);
@@ -35,8 +35,9 @@ export async function verifyAccessJwt(token: string, teamDomainRaw: string, aud:
   const [h, p, s] = parts;
   const header = JSON.parse(new TextDecoder().decode(b64urlDecode(h))) as { kid: string; alg: string };
   if (header.alg !== "RS256") throw new Error("Tuntematon algoritmi");
-  const keys = await getKeys(teamDomain);
-  const jwk = keys.find((k) => k.kid === header.kid);
+  let jwk = (await getKeys(teamDomain)).find((k) => k.kid === header.kid);
+  // Access vaihtaa avaimia ajoittain: haetaan uudet, jos tunnistetta ei löydy välimuistista.
+  if (!jwk) jwk = (await getKeys(teamDomain, true)).find((k) => k.kid === header.kid);
   if (!jwk) throw new Error("Avainta ei löytynyt");
   const key = await crypto.subtle.importKey(
     "jwk",
@@ -55,15 +56,19 @@ export async function verifyAccessJwt(token: string, teamDomainRaw: string, aud:
   const payload = JSON.parse(new TextDecoder().decode(b64urlDecode(p))) as {
     aud: string | string[];
     exp: number;
+    nbf?: number;
     iss: string;
     email?: string;
   };
   const auds = Array.isArray(payload.aud) ? payload.aud : [payload.aud];
   // ACCESS_AUD voi sisältää useita pilkulla erotettuja tageja (esim. tuotanto ja esikatselu).
   const allowed = aud.split(",").map((s) => s.trim()).filter(Boolean);
-  // Ilman ACCESS_AUD-asetusta hyväksytään kaikki saman Zero Trust -tiimin myöntämät tunnisteet.
-  if (allowed.length && !auds.some((a) => allowed.includes(a))) throw new Error("ACCESS_AUD ei vastaa Access-sovelluksen AUD-tagia");
-  if (payload.exp * 1000 < Date.now()) throw new Error("Tunniste vanhentunut");
+  // Pakollinen: ilman AUD-tarkistusta kelpaisi minkä tahansa saman Zero Trust -tiimin sovelluksen tunniste.
+  if (!allowed.length) throw new Error("ACCESS_AUD puuttuu Workerin asetuksista");
+  if (!auds.some((a) => allowed.includes(a))) throw new Error("ACCESS_AUD ei vastaa Access-sovelluksen AUD-tagia");
+  const nowSec = Date.now() / 1000;
+  if (typeof payload.exp !== "number" || payload.exp < nowSec) throw new Error("Tunniste vanhentunut");
+  if (typeof payload.nbf === "number" && payload.nbf > nowSec + 60) throw new Error("Tunniste ei ole vielä voimassa");
   if (payload.iss !== `https://${teamDomain}`) throw new Error("ACCESS_TEAM_DOMAIN ei vastaa tunnisteen myöntäjää");
   if (!payload.email) throw new Error("Sähköposti puuttuu");
   return payload.email.toLowerCase();
