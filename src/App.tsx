@@ -57,7 +57,14 @@ export function App() {
   }, [palette, newIssue, newProperty, path, navigate, openNewIssue]);
 
   if (loading) return <div className="splash">Ladataan…</div>;
-  if (error || !me) return <div className="splash">{error ?? "Kirjaudu sisään"}<button className="btn" onClick={() => location.reload()}>Yritä uudelleen</button></div>;
+  if (error || !me)
+    return (
+      <div className="splash">
+        <img src="/img/icon-192.png" alt="" width={56} height={56} style={{ borderRadius: 12, justifySelf: "center" }} />
+        <p className="splash-text">{error ?? "Kirjaudu sisään"}</p>
+        <button className="btn" onClick={() => location.reload()}>Yritä uudelleen</button>
+      </div>
+    );
 
   let content: React.ReactNode = null;
   let m: Record<string, string> | null;
