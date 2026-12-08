@@ -13,6 +13,7 @@ import { PropertiesView } from "./views/Properties";
 import { PropertyDetail } from "./views/PropertyDetail";
 import { ActivityView } from "./views/Activity";
 import { TeamView } from "./views/Team";
+import { IntegrationsView } from "./views/integrations/IntegrationsView";
 import { ROLE_LABELS, type Issue } from "../shared/constants";
 import { LeadsView } from "./views/leads/LeadsView";
 import { LeadDetail } from "./views/leads/LeadDetail";
@@ -22,7 +23,7 @@ import { CallsView } from "./views/leads/CallsView";
 import { LIcon, NewLeadModal, type LIconName, type NewLeadDefaults } from "./views/leads/common";
 import { useCallsCount } from "./leadsStore";
 
-const NAV: { to: string; label: string; icon: "home" | "issues" | "building" | "activity" | "team"; lead?: LIconName }[] = [
+const NAV: { to: string; label: string; icon: "home" | "issues" | "building" | "activity" | "team" | "link"; lead?: LIconName }[] = [
   { to: "/", label: "Etusivu", icon: "home" as const },
   { to: "/liidit", label: "Liidit", icon: "issues", lead: "leads" },
   { to: "/puhelut", label: "Puhelut", icon: "issues", lead: "phone" },
@@ -31,6 +32,7 @@ const NAV: { to: string; label: string; icon: "home" | "issues" | "building" | "
   { to: "/kohteet", label: "Kohteet", icon: "building" as const },
   { to: "/toiminta", label: "Toiminta", icon: "activity" as const },
   { to: "/tiimi", label: "Tiimi", icon: "team" as const },
+  { to: "/asetukset", label: "Asetukset", icon: "link" as const },
 ];
 
 function isTyping(e: KeyboardEvent) {
@@ -92,6 +94,7 @@ export function App() {
   else if (path === "/henkilot") content = <ContactsView />;
   else if ((m = match("/henkilot/:id", path))) content = <ContactDetail key={m.id} id={Number(m.id)} />;
   else if (path === "/puhelut") content = <CallsView />;
+  else if (path === "/asetukset" || path.startsWith("/asetukset/")) content = <IntegrationsView path={path} />;
   else content = <div className="splash">Sivua ei löytynyt</div>;
 
   const active = (to: string) => (to === "/" ? path === "/" : path.startsWith(to));
