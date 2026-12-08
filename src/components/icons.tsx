@@ -86,6 +86,7 @@ const paths = {
   close: "M4 4l8 8M12 4l-8 8",
   trash: "M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.5 8.5h6l.5-8.5",
   calendar: "M3 4h10v9H3zM3 7h10M6 2.5v3M10 2.5v3",
+  megaphone: "M2.5 6.5v3h2l5 3v-9l-5 3zM4.5 9.5l1 4h1.5l-.5-3.5M12 6a2.5 2.5 0 0 1 0 4",
   user: "M8 7.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zM3 13.5c0-2.5 2.2-4.5 5-4.5s5 2 5 4.5",
 } as const;
 

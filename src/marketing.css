@@ -1,0 +1,209 @@
+/* Markkinoinnin tilannekuva. Erillinen tiedosto, jotta yhteinen styles.css pysyy ennallaan. */
+
+/* Kanavan tilojen värit */
+.mk-st-ei { --st: #8a8f98; }
+.mk-st-suunnitteilla { --st: #6b7fa8; }
+.mk-st-valmis { --st: #9b6ad6; }
+.mk-st-kaynnissa { --st: #2e9e5f; }
+.mk-st-tauolla { --st: #e08a2e; }
+.mk-st-paattynyt { --st: #6b6f76; }
+
+.mk-pill { display: inline-flex; align-items: center; gap: 6px; height: 22px; padding: 0 8px; border-radius: 11px; font-size: 12px; color: var(--st); background: color-mix(in srgb, var(--st) 13%, transparent); white-space: nowrap; }
+.mk-pill::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--st); }
+.mk-chip { display: inline-flex; align-items: center; height: 20px; padding: 0 7px; border-radius: 10px; font-size: 11px; font-weight: 600; color: var(--st); background: color-mix(in srgb, var(--st) 14%, transparent); border: 1px solid color-mix(in srgb, var(--st) 30%, transparent); }
+.mk-chip.mk-st-kaynnissa { color: #fff; background: var(--st); border-color: var(--st); }
+.mk-chips { display: flex; flex-wrap: wrap; gap: 4px; }
+
+.mk-progress { display: inline-flex; align-items: center; gap: 6px; }
+.mk-progress-bar { display: inline-block; width: 56px; height: 6px; border-radius: 3px; background: var(--bg-2); border: 1px solid var(--border); overflow: hidden; }
+.mk-progress-bar > span { display: block; height: 100%; background: var(--accent-2); }
+
+.mk-danger { color: var(--danger) !important; }
+.mk-warn-text { color: #c47a1c; }
+.mk-up { color: #2e9e5f; font-size: 12px; margin-left: 4px; }
+.mk-down { color: var(--danger); font-size: 12px; margin-left: 4px; }
+.mk-trend { font-size: 13px; font-weight: 600; }
+.mk-gap { margin-top: 18px; }
+.mk-help { margin: 0; }
+.mk-textarea { width: 100%; resize: vertical; background: var(--panel); line-height: 1.5; }
+
+/* Sivun runko */
+.mk-page { padding: 16px 24px 60px; display: flex; flex-direction: column; gap: 18px; }
+.mk-board-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.mk-board-head .section-title { margin: 0; }
+.mk-toggle { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--text-2); cursor: pointer; }
+.mk-toggle input { width: 16px; height: 16px; }
+.mk-kpi-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.mk-kpi-row-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.mk-two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; }
+.mk-block-link { display: flex; }
+
+/* Huomiot */
+.mk-alerts { display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; background: var(--panel); }
+.mk-alert { display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; border: 0; border-bottom: 1px solid var(--border); background: transparent; text-align: left; line-height: 1.45; font-size: 13px; cursor: pointer; }
+.mk-alert:last-child { border-bottom: 0; }
+.mk-alert:hover { background: var(--hover); }
+.mk-alert-ok { border: 1px solid var(--border); border-radius: var(--radius); color: var(--text-2); cursor: default; background: var(--panel); }
+.mk-alert-ok:hover { background: var(--panel); }
+.mk-alert-more { color: var(--link); font-weight: 600; justify-content: center; }
+.mk-alert-dot { flex-shrink: 0; width: 8px; height: 8px; border-radius: 50%; margin-top: 6px; }
+.mk-alert-danger { background: var(--danger); }
+.mk-alert-warn { background: #e08a2e; }
+.mk-alert-info { background: #6b7fa8; }
+
+/* Tilannekuvan sarakkeet */
+.mk-board { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; align-items: start; }
+.tabs.mk-board-tabs { display: none; }
+.mk-summary { display: flex; flex-direction: column; gap: 14px; }
+.mk-summary > .section-head { margin: 0; }
+.mk-col { display: flex; flex-direction: column; gap: 8px; background: var(--bg-2); border: 1px solid var(--border); border-radius: var(--radius); padding: 8px; min-height: 120px; }
+.mk-col-head { display: flex; align-items: center; gap: 8px; padding: 4px 4px 6px; font-weight: 600; font-size: 13px; }
+.mk-col-empty { padding: 8px 4px; }
+.mk-card { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); }
+.mk-card:hover { border-color: var(--border-strong); }
+.mk-card-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+.mk-card-title { font-weight: 700; line-height: 1.3; }
+.mk-card-foot { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding-top: 6px; border-top: 1px solid var(--border); }
+.mk-mini-tag { font-size: 11px; color: var(--brand); background: var(--brand-mint); border-radius: 8px; padding: 1px 6px; }
+
+/* Kanavat-taulukko */
+.mk-matrix-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); }
+.mk-matrix { border-collapse: separate; border-spacing: 0; width: 100%; font-size: 13px; }
+.mk-matrix th, .mk-matrix td { padding: 6px 8px; border-bottom: 1px solid var(--border); text-align: left; white-space: nowrap; }
+.mk-matrix thead th { font-size: 12px; color: var(--muted); font-weight: 600; background: var(--bg-2); }
+.mk-matrix tbody th, .mk-matrix tfoot th, .mk-matrix thead th:first-child { position: sticky; left: 0; background: var(--panel); z-index: 1; font-weight: 600; max-width: 240px; overflow: hidden; text-overflow: ellipsis; }
+.mk-matrix thead th:first-child { background: var(--bg-2); }
+.mk-matrix tfoot th, .mk-matrix tfoot td { border-bottom: 0; background: var(--bg-2); }
+.mk-matrix-prop { display: inline-flex; align-items: center; gap: 6px; }
+.mk-matrix-prop:hover { color: var(--link); }
+.mk-cell { position: relative; display: inline-flex; align-items: center; height: 24px; padding: 0 8px; border-radius: 12px; font-size: 12px; color: var(--st); background: color-mix(in srgb, var(--st) 12%, transparent); cursor: pointer; }
+.mk-cell.mk-st-ei { background: transparent; color: var(--muted); }
+.mk-cell.mk-st-kaynnissa { color: #fff; background: var(--st); font-weight: 600; }
+.mk-cell select { position: absolute; inset: 0; opacity: 0; cursor: pointer; border: 0; padding: 0; }
+
+/* Kohteen markkinointi-osio */
+.mk-section { display: flex; flex-direction: column; gap: 10px; }
+.mk-sub { font-size: 12px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; margin: 10px 0 0; }
+.mk-sub-head { margin: 0; }
+.mk-sub-head .mk-sub { margin-top: 10px; }
+.mk-kpis { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
+.mk-kpi { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); min-width: 0; }
+.mk-kpi-val { font-size: 17px; font-weight: 700; color: var(--accent); }
+.mk-kpi-input { border: 0; padding: 0; font-size: 15px; font-weight: 600; color: var(--accent); width: 100%; background: transparent; }
+.mk-channels { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.mk-channel { border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); padding: 6px 8px 6px 4px; min-width: 0; }
+.mk-channel-off { background: transparent; }
+.mk-channel-off .mk-channel-name { color: var(--text-2); font-weight: 500; }
+.mk-channel-head { display: flex; align-items: center; gap: 8px; }
+.mk-channel-name { flex: 1; min-width: 0; display: inline-flex; align-items: center; gap: 4px; border: 0; background: transparent; cursor: pointer; font-weight: 600; text-align: left; padding: 4px; }
+.mk-caret { display: inline-block; width: 14px; color: var(--muted); transition: transform .12s; font-size: 16px; line-height: 1; }
+.mk-caret-open { transform: rotate(90deg); }
+.mk-auto { font-size: 10px; font-weight: 700; text-transform: uppercase; color: var(--brand); background: var(--brand-mint); padding: 1px 5px; border-radius: 6px; }
+.mk-status-select { position: relative; display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px; border-radius: 13px; font-size: 12px; color: var(--st); background: color-mix(in srgb, var(--st) 13%, transparent); cursor: pointer; }
+.mk-status-select select { border: 0; padding: 0; background: transparent; color: inherit; font-size: 12px; font-weight: 600; cursor: pointer; outline: none; }
+.mk-status-select.mk-st-kaynnissa { background: var(--st); color: #fff; }
+.mk-status-select.mk-st-kaynnissa option, .mk-send-lahetetty option { color: var(--text); }
+.mk-channel-sum { padding: 0 6px 2px 22px; }
+.mk-channel-edit { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; padding: 8px 4px 4px 22px; }
+.mk-field { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--muted); min-width: 0; }
+.mk-field input, .mk-field select, .mk-field textarea { color: var(--text); font-size: 14px; background: var(--panel); }
+.mk-field-wide { grid-column: 1 / -1; }
+.mk-inline { display: flex; align-items: center; gap: 4px; }
+.mk-inline input { flex: 1; }
+.mk-email-box { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); }
+.mk-checklist { display: flex; flex-direction: column; gap: 10px; }
+.mk-phase { border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); overflow: hidden; }
+.mk-phase-head { display: flex; align-items: center; justify-content: space-between; padding: 8px 12px; background: var(--bg-2); font-weight: 600; font-size: 13px; }
+.mk-check { display: flex; align-items: center; gap: 8px; padding: 4px 6px 4px 12px; border-top: 1px solid var(--border); min-height: 40px; }
+.mk-check label { flex: 1; display: flex; align-items: center; gap: 10px; cursor: pointer; line-height: 1.35; }
+.mk-check input[type="checkbox"], .mk-cal-item input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--accent-2); flex-shrink: 0; margin: 0; }
+.mk-check-done label span { color: var(--muted); text-decoration: line-through; }
+.mk-check-del { opacity: 0; width: 26px; height: 26px; }
+.mk-check:hover .mk-check-del { opacity: 1; }
+.mk-check-empty { padding: 8px 12px; border-top: 1px solid var(--border); }
+.mk-check-add { display: flex; gap: 8px; flex-wrap: wrap; }
+.mk-check-add input { flex: 1; min-width: 160px; background: var(--panel); }
+.mk-check-add select { background: var(--panel); flex: 1; min-width: 140px; }
+.mk-event-row { border: 0; border-bottom: 1px solid var(--border); background: transparent; cursor: pointer; text-align: left; width: 100%; font: inherit; color: inherit; }
+.mk-plan { display: grid; gap: 10px; }
+.mk-plan input { background: var(--panel); }
+
+/* Tapahtumatyypit */
+.mk-type { display: inline-flex; align-items: center; height: 18px; padding: 0 6px; border-radius: 5px; font-size: 11px; font-weight: 600; flex-shrink: 0; color: var(--tc); background: color-mix(in srgb, var(--tc) 13%, transparent); }
+.mk-type-julkaisu { --tc: #0b6b48; }
+.mk-type-esittely { --tc: #c4621c; }
+.mk-type-mainos { --tc: #3c6fd1; }
+.mk-type-sahkoposti { --tc: #9b4fd1; }
+.mk-type-some { --tc: #d1497a; }
+.mk-type-kuvaus { --tc: #1f8fa6; }
+.mk-type-muu { --tc: #6b6f76; }
+
+/* Kalenteri */
+.mk-cal { display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); overflow: hidden; }
+.mk-cal-day { display: grid; grid-template-columns: 110px minmax(0, 1fr); border-bottom: 1px solid var(--border); }
+.mk-cal-day:last-child { border-bottom: 0; }
+.mk-cal-today { background: color-mix(in srgb, var(--brand-light) 18%, transparent); }
+.mk-cal-past { opacity: .65; }
+.mk-cal-date { padding: 10px 12px; font-weight: 600; font-size: 13px; color: var(--text-2); text-transform: capitalize; }
+.mk-cal-items { display: flex; flex-direction: column; }
+.mk-cal-item { display: flex; align-items: center; gap: 8px; padding: 4px 10px 4px 0; min-height: 38px; }
+.mk-cal-item + .mk-cal-item { border-top: 1px dashed var(--border); }
+.mk-cal-auto { width: 18px; text-align: center; color: var(--muted); flex-shrink: 0; }
+.mk-cal-link { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; border: 0; background: transparent; padding: 4px 0; text-align: left; cursor: pointer; font: inherit; color: inherit; }
+.mk-cal-link:hover .mk-cal-title { color: var(--link); }
+.mk-cal-title { flex: 1; min-width: 0; line-height: 1.35; }
+.mk-done { text-decoration: line-through; color: var(--muted); }
+.mk-cal-empty { padding: 12px; }
+.mk-cal-nav { display: flex; align-items: center; gap: 6px; }
+.mk-flip svg { transform: scaleX(-1); }
+.mk-summary .mk-cal-day { grid-template-columns: 90px minmax(0, 1fr); }
+
+/* Sähköpostilista */
+.mk-email { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 24px; align-items: start; }
+.mk-email-col { display: flex; flex-direction: column; gap: 10px; }
+.mk-email-col .section-head { margin: 0; }
+.mk-cand { align-items: center; }
+.mk-cand-main { flex: 1; min-width: 0; }
+.mk-cand-select { max-width: 190px; background: var(--panel); font-size: 13px; }
+.mk-send { border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); padding: 8px 12px 10px 6px; display: flex; flex-direction: column; gap: 8px; }
+.mk-send > .small { padding-left: 24px; }
+.mk-send-sent { background: transparent; }
+.mk-send-head { display: flex; align-items: center; gap: 8px; }
+.mk-send-luonnos { --st: #6b7fa8; }
+.mk-send-ajastettu { --st: #9b6ad6; }
+.mk-send-lahetetty { --st: #2e9e5f; }
+.mk-send-items { display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: 8px; margin-left: 24px; }
+.mk-send-item { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-bottom: 1px solid var(--border); }
+.mk-send-item:last-child { border-bottom: 0; }
+.mk-send-items > .muted { padding: 8px 10px; }
+.mk-send-edit { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-left: 24px; }
+.mk-send-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-left: 24px; }
+
+/* Mobiili */
+@media (max-width: 1100px) {
+  .mk-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .mk-channels { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 860px) {
+  .mk-page { padding: 12px 16px 100px; }
+  .mk-kpi-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .mk-kpi-row-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .mk-kpi-row-3 .big { font-size: 17px; }
+  .mk-two, .mk-email { grid-template-columns: minmax(0, 1fr); }
+  .mk-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .mk-kpis > :last-child { grid-column: 1 / -1; }
+  .mk-board { grid-template-columns: minmax(0, 1fr); }
+  .tabs.mk-board-tabs { display: flex; }
+  .mk-col { display: none; background: transparent; border: 0; padding: 0; }
+  .mk-col-active { display: flex; }
+  .mk-col-head { display: none; }
+  .mk-check-del { opacity: 1; }
+  .mk-cal-day { grid-template-columns: minmax(0, 1fr); }
+  .mk-summary .mk-cal-day { grid-template-columns: minmax(0, 1fr); }
+  .mk-cal-date { padding: 8px 12px 0; }
+  .mk-cal-item { padding-left: 10px; }
+  .mk-send-edit, .mk-channel-edit { grid-template-columns: minmax(0, 1fr); }
+  .mk-summary .section-head { flex-wrap: wrap; gap: 8px; }
+  .mk-cand { flex-wrap: wrap; }
+  .mk-cand-select { max-width: none; width: 100%; }
+}
