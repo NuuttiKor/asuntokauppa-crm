@@ -16,7 +16,9 @@
   ],
   "vars": {
     // Cloudflare Zero Trust -tiimin osoite (ei salainen)
-    "ACCESS_TEAM_DOMAIN": "purple-surf-1e04.cloudflareaccess.com"
+    "ACCESS_TEAM_DOMAIN": "purple-surf-1e04.cloudflareaccess.com",
+    // Sivusto, jolle CRM ilmoittaa kohdemuutoksista heti (lisäosan REST-polku /wp-json/aku/v1/crm/paivita)
+    "WP_SITE_URL": "https://asuntokauppa.com"
   },
   // ACCESS_AUD (suositeltu) ja INGEST_TOKEN (Secret) asetetaan Cloudflaren hallinnassa
   // (Worker → Settings → Variables and Secrets). keep_vars estää julkaisua pyyhkimästä niitä.

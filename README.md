@@ -130,6 +130,23 @@ Osio on asetussivun **yläosassa**; *Build*-osion muuttujat eivät näy CRM:lle.
   osoite `https://asuntokauppa-crm.ap-kodit.workers.dev/api/ingest/activecampaign?token=<INGEST_TOKEN>`,
   tapahtuma *Unsubscribes*. Peruutus asettaa henkilön markkinointiluvan pois ja kirjaa sen tapahtumalokiin.
 
+### Kohteet WordPressistä ja WordPressiin (lisäosa 4.43.0)
+
+Sivuston kohteet (Google Sheets ja Linear) tulevat CRM:ään kohdekorteiksi automaattisesti, ja CRM:stä tulee kohteiden
+ensisijainen muokkauspaikka. Koodi: `worker/propertySync.ts`, sopimus `shared/propertySync.ts`, lisäosassa
+`includes/class-aku-crm-kohteet.php`.
+
+- Lisäosa lähettää kohdelistan 10 minuutin välein (`POST /api/ingest/properties/sync`). Uusi kohde luodaan,
+  olemassa olevan kentät päivitetään, paitsi ne, joita on muokattu CRM:ssä (`properties.crm_fields`).
+- Lisäosa hakee `GET /api/ingest/properties/feed`: CRM:ssä muokatut kentät, piilotetut kohteet ja CRM:ssä luodut
+  julkaistut kohteet Sheets-rivin muodossa. Sivusto käsittelee ne kuten taulukon rivit.
+- Kun kohdetta muokataan CRM:ssä, CRM kutsuu `POST <sivusto>/wp-json/aku/v1/crm/paivita` (sama INGEST_TOKEN), ja
+  sivusto päivittää kohdelistan ja tyhjentää LiteSpeedin välimuistin noin minuutissa. Sivuston osoite tulee
+  lisäosan synkasta, varalla `WP_SITE_URL` (wrangler.jsonc).
+- Kohteen sivulla *Verkkosivut*-laatikko: näkyvyys sivuilla, lähde ja *Palauta lähteen arvot*.
+  Tilat Tuleva ja Arkisto eivät näy sivuilla.
+- Jos CRM ei vastaa, lisäosa käyttää viimeisintä onnistunutta tietoa. Kun CRM-silta on pois päältä, sivusto toimii kuten ennen.
+
 ### Tuonti CSV:stä (Google Sheets ja Linear)
 
 **Asetukset → Tuonti** (vain ylläpitäjä). Valitse *Kohteet*, *Tehtävät (Linear)* tai *Henkilöt*, valitse CSV-tiedosto
