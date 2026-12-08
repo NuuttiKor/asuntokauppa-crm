@@ -9,6 +9,7 @@ import { useApiData } from "../../leadsStore";
 import { DEAL_STATUSES, DEAL_STATUS_LABELS, type Deal, type DealStatus, type Offer, type SalesSummary, type Showing } from "../../../shared/sales";
 import { DealModal, DealRow, OfferModal, OfferRow, ShowingModal, todayIso } from "./common";
 import { ShowingCard } from "./PropertySales";
+import { BuyersTab } from "./Buyers";
 
 export { PropertySales } from "./PropertySales";
 export { PropertyDrive } from "./PropertyDrive";
@@ -19,6 +20,7 @@ const TABS = [
   { key: "naytot", label: "Näytöt" },
   { key: "tarjoukset", label: "Tarjoukset" },
   { key: "kaupat", label: "Kaupat" },
+  { key: "ostajat", label: "Ostajat" },
   { key: "asiakirjat", label: "Asiakirjat" },
 ] as const;
 
@@ -49,6 +51,7 @@ export function SalesView({ tab }: { tab: string }) {
         {current.key === "naytot" && <ShowingsTab />}
         {current.key === "tarjoukset" && <OffersTab />}
         {current.key === "kaupat" && <DealsTab />}
+        {current.key === "ostajat" && <BuyersTab />}
         {current.key === "asiakirjat" && <DocumentsTab />}
       </div>
     </>
