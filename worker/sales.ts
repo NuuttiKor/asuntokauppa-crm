@@ -127,10 +127,27 @@ async function ensureContact(c: C, input: Record<string, unknown>, source = "nay
   if (rawPhone && !phone) fail(400, "Virheellinen puhelinnumero");
   if (!name && !email && !phone) fail(400, "Anna kävijän nimi, puhelin tai sähköposti");
   const found = await db.prepare(
-    "SELECT id, marketing_ok FROM contacts WHERE (email = ?1 AND ?1 IS NOT NULL) OR (phone = ?2 AND ?2 IS NOT NULL) LIMIT 1",
-  ).bind(email, phone).first<{ id: number; marketing_ok: number }>();
+    `SELECT id, marketing_ok, name, phone, email FROM contacts WHERE (lower(email) = ?1 AND ?1 IS NOT NULL) OR (phone = ?2 AND ?2 IS NOT NULL)
+     ORDER BY CASE WHEN lower(email) = ?1 THEN 0 ELSE 1 END LIMIT 1`,
+  ).bind(email, phone).first<{ id: number; marketing_ok: number; name: string | null; phone: string | null; email: string | null }>();
   const me = c.get("user").id;
   if (found) {
+    // Täydennetään vain puuttuvat tiedot (esim. AC:stä tuodulta henkilöltä puuttuva puhelin), olemassa olevia ei korvata.
+    const fill: Record<string, [string | null, string]> = {};
+    if (name && !found.name) fill.name = [null, name];
+    if (phone && !found.phone) {
+      const taken = await db.prepare("SELECT id FROM contacts WHERE phone = ? AND id != ?").bind(phone, found.id).first();
+      if (!taken) fill.phone = [null, phone];
+    }
+    if (email && !found.email) fill.email = [null, email];
+    const keys = Object.keys(fill);
+    if (keys.length) {
+      await db.prepare(`UPDATE contacts SET ${keys.map((k) => `${k} = ?`).join(", ")}, updated_at = ? WHERE id = ?`)
+        .bind(...keys.map((k) => fill[k][1]), now(), found.id).run();
+      await db.prepare("INSERT INTO activity_log (user_id, entity_type, entity_id, action, changes) VALUES (?, 'contact', ?, 'updated', ?)")
+        .bind(me, found.id, JSON.stringify(fill)).run();
+      background(c, () => onContactSaved(hookEnv(c), found.id));
+    }
     if (input.marketing_ok && !found.marketing_ok) {
       await db.prepare("UPDATE contacts SET marketing_ok = 1, updated_at = ? WHERE id = ?").bind(now(), found.id).run();
       await db.prepare("INSERT INTO activity_log (user_id, entity_type, entity_id, action, changes) VALUES (?, 'contact', ?, 'updated', ?)")
@@ -601,7 +618,7 @@ function validateDeal(b: Record<string, unknown>) {
   return out;
 }
 
-async function createDeal(c: C, input: Record<string, unknown>, opts: { quiet?: boolean } = {}): Promise<Deal> {
+async function createDeal(c: C, input: Record<string, unknown>, opts: { quiet?: boolean; allowNoDate?: boolean } = {}): Promise<Deal> {
   const db = c.env.DB;
   const v = validateDeal(input);
   const me = c.get("user").id;
@@ -623,7 +640,8 @@ async function createDeal(c: C, input: Record<string, unknown>, opts: { quiet?: 
   }
   if (!buyerIds?.length && v.buyer_contact_id) buyerIds = [Number(v.buyer_contact_id)];
   if (!v.status) v.status = "ennuste";
-  if (v.status === "toteutunut" && !v.closing_date) v.closing_date = today();
+  // Vanhoille kaupoille päivä voi puuttua (täydennetään myöhemmin), muuten toteutunut kauppa saa tämän päivän.
+  if (v.status === "toteutunut" && !v.closing_date && !opts.allowNoDate) v.closing_date = today();
   if (!("commission_eur" in v) && !("commission_pct" in v)) v.commission_pct = await defaultCommissionPct(db);
   const cols = Object.keys(v);
   const row = await db.prepare(
@@ -920,8 +938,8 @@ sales.get("/buyers", async (c) => {
             COALESCE(d.room_count, p.room_count) AS room_count, p.rooms AS rooms, COALESCE(d.size_m2, p.size_m2) AS size_m2
      FROM deals d
      LEFT JOIN properties p ON p.id = d.property_id
-     WHERE d.status = 'toteutunut' AND d.closing_date IS NOT NULL
-     ORDER BY d.closing_date DESC, d.id DESC`,
+     WHERE d.status = 'toteutunut'
+     ORDER BY d.closing_date IS NULL DESC, d.closing_date DESC, d.id DESC`,
   ).all<Omit<BuyerRow, "rooms_n" | "price_eff" | "price_m2" | "days_on_market" | "buyer_purchases" | "buyers" | "tags" | "buyer_id" | "buyer_name" | "buyer_email" | "buyer_phone" | "buyer_marketing_ok">
     & { price: number | null; debt_free_price: number | null; rooms: string | null; listed_date: string | null; tags: string | null }>();
   const { results: links } = await db.prepare(
@@ -961,8 +979,10 @@ sales.get("/buyers", async (c) => {
     };
   });
   const rows = all.filter((r) => {
-    if (q.from && isDate(q.from) && r.closing_date < q.from) return false;
-    if (q.to && isDate(q.to) && r.closing_date > q.to) return false;
+    // Kaupat ilman kauppapäivää näytetään aina (aikarajaus ei koske niitä), jotta päivä muistetaan täydentää.
+    if (q.nodate === "1" && r.closing_date) return false;
+    if (r.closing_date && q.from && isDate(q.from) && r.closing_date < q.from) return false;
+    if (r.closing_date && q.to && isDate(q.to) && r.closing_date > q.to) return false;
     if (types.length && !types.some((t) => normTxt(String(r.property_type ?? "")).includes(t))) return false;
     if (areas.length) {
       const hay = normTxt([r.city, r.district, r.postal_code, r.address, r.title].filter(Boolean).join(" "));
@@ -993,6 +1013,7 @@ sales.get("/buyers", async (c) => {
     rows,
     summary: {
       deals: rows.length, buyers: buyerIds.size, marketing_ok: withOk.size, without_buyer: rows.filter((r) => !r.buyers.length).length,
+      without_date: rows.filter((r) => !r.closing_date).length,
       avg_price: prices.length ? Math.round(prices.reduce((a, b) => a + b, 0) / prices.length) : null,
       avg_price_m2: m2.length ? Math.round(m2.reduce((a, b) => a + b, 0) / m2.length) : null,
     },
@@ -1038,15 +1059,18 @@ sales.post("/deals/import", async (c) => {
   for (let i = 0; i < rows.length; i++) {
     const r = rows[i];
     try {
-      const closing = parseDateFi(r.closing_date);
-      if (!closing) throw new SalesError(400, "Kauppapäivä puuttuu tai on väärässä muodossa (esim. 15.3.2025)");
+      const rawDate = String(r.closing_date ?? "").trim();
+      const closing = parseDateFi(rawDate);
+      if (rawDate && !closing) throw new SalesError(400, "Kauppapäivä on väärässä muodossa (esim. 15.3.2025). Jätä tyhjäksi, jos päivä ei ole tiedossa");
       const title = clip(r.title, 200);
       const address = clip(r.address, 200);
       if (!title && !address) throw new SalesError(400, "Kohteen nimi tai osoite puuttuu");
       const price = parseNum(r.debt_free_price) ?? parseNum(r.price);
+      // Päivättömän rivin kaksoiskappale tunnistetaan kohteesta (päivä on voitu jo täydentää CRM:ssä).
       const dup = await db.prepare(
-        "SELECT id FROM deals WHERE closing_date = ? AND (COALESCE(address, '') = COALESCE(?, '') AND COALESCE(title, '') = COALESCE(?, '')) LIMIT 1",
-      ).bind(closing, address, title).first();
+        `SELECT id FROM deals WHERE ${closing ? "closing_date = ?1 AND " : "status = 'toteutunut' AND (?1 IS NULL) AND "}
+           COALESCE(address, '') = COALESCE(?2, '') AND COALESCE(title, '') = COALESCE(?3, '') LIMIT 1`,
+      ).bind(closing, address, title ?? address).first();
       if (dup) { result.skipped++; continue; }
       if (dry) { result.created++; continue; }
       const propertyId = findProp(address);
@@ -1062,7 +1086,7 @@ sales.post("/deals/import", async (c) => {
         size_m2: parseNum(r.size_m2), debt_free_price: price, price: parseNum(r.price) ?? price, listing_price: parseNum(r.listing_price),
         listed_date: parseDateFi(r.listed_date), commission_eur: parseNum(r.commission_eur), owner_id: null, notes: clip(r.notes, 2000),
         tags: r.tags, ...(buyers.length ? { buyers } : {}),
-      }, { quiet: true });
+      }, { quiet: true, allowNoDate: true });
       result.created++;
     } catch (e) {
       result.errors.push({ row: i + 1, error: e instanceof SalesError ? e.message : "Rivin tallennus epäonnistui" });

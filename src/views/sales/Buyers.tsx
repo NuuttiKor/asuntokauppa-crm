@@ -14,9 +14,9 @@ import { DealModal, TagList, todayIso } from "./common";
 
 type Filters = {
   from: string; to: string; types: string[]; tags: string[]; rooms: string; areas: string; price_min: string; price_max: string;
-  size_min: string; size_max: string; owner: string; marketing: boolean; repeat: boolean; q: string;
+  size_min: string; size_max: string; owner: string; marketing: boolean; repeat: boolean; nodate: boolean; q: string;
 };
-const EMPTY: Filters = { from: "", to: "", types: [], tags: [], rooms: "", areas: "", price_min: "", price_max: "", size_min: "", size_max: "", owner: "", marketing: false, repeat: false, q: "" };
+const EMPTY: Filters = { from: "", to: "", types: [], tags: [], rooms: "", areas: "", price_min: "", price_max: "", size_min: "", size_max: "", owner: "", marketing: false, repeat: false, nodate: false, q: "" };
 
 const monthsAgo = (n: number) => { const d = new Date(); d.setMonth(d.getMonth() - n); return d.toISOString().slice(0, 10); };
 const PRESETS = [
@@ -37,7 +37,7 @@ function readUrl(): Filters {
     tags: (p.get("tags") ?? "").split(",").filter(Boolean), rooms: p.get("rooms") ?? "",
     areas: p.get("areas") ?? "", price_min: p.get("price_min") ?? "", price_max: p.get("price_max") ?? "",
     size_min: p.get("size_min") ?? "", size_max: p.get("size_max") ?? "", owner: p.get("owner") ?? "",
-    marketing: p.get("marketing") === "1", repeat: p.get("repeat") === "1", q: p.get("q") ?? "",
+    marketing: p.get("marketing") === "1", repeat: p.get("repeat") === "1", nodate: p.get("nodate") === "1", q: p.get("q") ?? "",
   };
 }
 
@@ -51,8 +51,31 @@ function toQuery(f: Filters, forApi = false) {
   put("size_min", f.size_min); put("size_max", f.size_max); put("owner", f.owner); put("q", f.q.trim());
   if (f.marketing) p.set("marketing", "1");
   if (f.repeat) p.set("repeat", "1");
+  if (f.nodate) p.set("nodate", "1");
   if (!forApi && ![...p.keys()].length) p.set("from", "");
   return p.toString();
+}
+
+const NO_DATE = "ei-paivaa";
+
+/** Kauppapäivän täydennys suoraan aikajanalta vanhalle kaupalle, jolta päivä puuttuu. */
+function DateFill({ id, onSaved }: { id: number; onSaved: () => void }) {
+  const { toast } = useStore();
+  const [v, setV] = useState("");
+  const [busy, setBusy] = useState(false);
+  const save = async () => {
+    if (!v) return;
+    setBusy(true);
+    try { await api.patch(`/sales/deals/${id}`, { closing_date: v }); toast("Kauppapäivä tallennettu"); onSaved(); }
+    catch (e) { toast((e as Error).message); }
+    finally { setBusy(false); }
+  };
+  return (
+    <span className="sl-datefill">
+      <input type="date" value={v} max={todayIso()} onChange={(e) => setV(e.target.value)} aria-label="Kauppapäivä" />
+      <button className="btn btn-small" disabled={!v || busy} onClick={save}>Tallenna päivä</button>
+    </span>
+  );
 }
 
 const MONTHS = ["tammikuu", "helmikuu", "maaliskuu", "huhtikuu", "toukokuu", "kesäkuu", "heinäkuu", "elokuu", "syyskuu", "lokakuu", "marraskuu", "joulukuu"];
@@ -103,7 +126,7 @@ export function BuyersTab() {
   const rows = data?.rows ?? [];
   const groups = useMemo(() => {
     const m = new Map<string, BuyerRow[]>();
-    for (const r of rows) { const k = r.closing_date.slice(0, 7); m.set(k, [...(m.get(k) ?? []), r]); }
+    for (const r of rows) { const k = r.closing_date ? r.closing_date.slice(0, 7) : NO_DATE; m.set(k, [...(m.get(k) ?? []), r]); }
     return [...m.entries()];
   }, [rows]);
   const okEmails = [...new Set(rows.flatMap((r) => r.buyers.filter((b) => b.marketing_ok && b.email).map((b) => b.email!)))];
@@ -184,6 +207,7 @@ export function BuyersTab() {
           <input className="sl-filter-input" value={f.q} onChange={(e) => set("q", e.target.value)} placeholder="Hae ostajan nimellä, numerolla, osoitteella tai tägillä" />
           <label className="check"><input type="checkbox" checked={f.marketing} onChange={(e) => set("marketing", e.target.checked)} />Vain markkinointiluvan antaneet</label>
           <button className="link-btn small" onClick={() => setMore(!more)}>{more ? "Vähemmän rajauksia" : "Lisää rajauksia"}</button>
+          <label className="check"><input type="checkbox" checked={f.nodate} onChange={(e) => set("nodate", e.target.checked)} />Vain kaupat, joilta päivä puuttuu</label>
           {active && <button className="link-btn small" onClick={() => setF({ ...EMPTY, from: f.from, to: f.to })}>Tyhjennä rajaukset</button>}
         </div>
       </div>
@@ -192,6 +216,7 @@ export function BuyersTab() {
         <div className="sl-buyer-sum">
           <span><strong>{data.summary.deals}</strong> kauppaa</span>
           <span><strong>{data.summary.buyers}</strong> ostajaa, joista <strong>{data.summary.marketing_ok}</strong> markkinointiluvalla</span>
+          {data.summary.without_date > 0 && <span className="sl-nodate-pill">{data.summary.without_date} ilman kauppapäivää</span>}
           {data.summary.avg_price != null && <span>keskihinta <strong>{fmtEur(data.summary.avg_price)}</strong></span>}
           {data.summary.avg_price_m2 != null && <span><strong>{fmtEur(data.summary.avg_price_m2)}</strong>/m²</span>}
           <span className="spacer" />
@@ -214,11 +239,13 @@ export function BuyersTab() {
       <div className="sl-timeline">
         {groups.map(([month, list]) => (
           <section key={month} className="sl-tl-month">
-            <h3 className="sl-tl-head"><span className="sl-tl-month-name">{MONTHS[Number(month.slice(5, 7)) - 1]} {month.slice(0, 4)}</span> <span className="muted small">{list.length} kauppaa</span></h3>
+            {month === NO_DATE
+              ? <h3 className="sl-tl-head"><span className="sl-tl-month-name" style={{ textTransform: "none" }}>Kauppapäivä puuttuu</span> <span className="muted small">{list.length} kauppaa · täydennä päivä, kun se selviää</span></h3>
+              : <h3 className="sl-tl-head"><span className="sl-tl-month-name">{MONTHS[Number(month.slice(5, 7)) - 1]} {month.slice(0, 4)}</span> <span className="muted small">{list.length} kauppaa</span></h3>}
             <ul>
               {list.map((r) => (
                 <li key={r.id} className="sl-tl-item">
-                  <span className="sl-tl-date">{Number(r.closing_date.slice(8, 10))}.{Number(r.closing_date.slice(5, 7))}.</span>
+                  <span className="sl-tl-date">{r.closing_date ? `${Number(r.closing_date.slice(8, 10))}.${Number(r.closing_date.slice(5, 7))}.` : "–"}</span>
                   <span className="sl-tl-dot" aria-hidden />
                   <div className="sl-tl-body">
                     <div className="sl-tl-top">
@@ -236,7 +263,9 @@ export function BuyersTab() {
                     <div className="sl-tl-prop">
                       {r.property_id ? <Link to={`/kohteet/${r.property_id}`} className="sl-link">{r.title || r.address}</Link> : <span>{r.title || r.address}</span>}
                       {r.source === "tuonti" && <span className="sl-no-pill">tuotu</span>}
+                      {!r.closing_date && <span className="sl-nodate-pill">päivä puuttuu</span>}
                     </div>
+                    {!r.closing_date && <DateFill id={r.id} onSaved={reload} />}
                     <div className="muted small">
                       {describe(r)}{r.price_m2 ? ` · ${fmtEur(r.price_m2)}/m²` : ""}{r.days_on_market != null ? ` · myyntiaika ${r.days_on_market} pv` : ""}{r.owner_id ? ` · ${userName(r.owner_id)}` : ""}
                     </div>
@@ -307,6 +336,7 @@ function ImportModal({ onClose, onDone }: { onClose: () => void; onDone: () => v
     finally { setBusy(false); }
   };
   const missingReq = DEAL_IMPORT_FIELDS.filter((x) => x.required && map[x.key] == null);
+  const noDates = rows.filter((r) => !String(r.closing_date ?? "").trim()).length;
   const noProp = map.title == null && map.address == null;
 
   return (
@@ -314,13 +344,13 @@ function ImportModal({ onClose, onDone }: { onClose: () => void; onDone: () => v
       <div className="form">
         {!parsed ? (
           <>
-            <p className="small">Kopioi rivit Google Sheetsistä tai Excelistä otsikkoriveineen ja liitä alle, tai valitse CSV-tiedosto. Jokaisesta rivistä tulee toteutunut kauppa, ja ostajasta tulee henkilö CRM:ään (jos nimi, sähköposti tai puhelin on annettu).</p>
+            <p className="small">Kopioi rivit Google Sheetsistä tai Excelistä otsikkoriveineen ja liitä alle, tai valitse CSV-tiedosto. Jokaisesta rivistä tulee toteutunut kauppa ostajan nimiin. Ostaja yhdistetään sähköpostin tai puhelinnumeron perusteella CRM:ssä jo olevaan henkilöön, muuten hänestä tehdään uusi henkilö.</p>
             <textarea className="sl-paste" rows={8} value={text} onChange={(e) => setText(e.target.value)} placeholder="Liitä tähän (Ctrl+V / ⌘V)…" autoFocus />
             <div className="sl-actions">
               <label className="btn btn-small">Valitse tiedosto<input type="file" accept=".csv,text/csv,.txt" hidden onChange={async (e) => { const file = e.target.files?.[0]; if (file) setText(await readCsvFile(file)); }} /></label>
               <button className="btn btn-small" onClick={() => download("kauppahistoria-pohja.csv", "﻿" + TEMPLATE)}>Lataa mallitaulukko</button>
             </div>
-            <p className="muted small">Pakollinen on kauppapäivä ja kohteen nimi tai osoite. Hyödyllisiä: talotyyppi, huoneita, pinta-ala, kaupunginosa, velaton hinta ja ostajan yhteystiedot. Markkinointilupa merkitään vain, jos sarakkeessa lukee esim. "kyllä".</p>
+            <p className="muted small">Pakollinen on vain kohteen nimi tai osoite. Kauppapäivän voi jättää tyhjäksi ja täydentää myöhemmin Ostajat-näkymässä. Hyödyllisiä: talotyyppi, huoneita, pinta-ala, kaupunginosa, velaton hinta ja ostajan yhteystiedot. Markkinointilupa merkitään vain, jos sarakkeessa lukee esim. "kyllä".</p>
           </>
         ) : (
           <>
@@ -340,13 +370,14 @@ function ImportModal({ onClose, onDone }: { onClose: () => void; onDone: () => v
               <table className="sl-table">
                 <thead><tr><th>Päivä</th><th>Kohde</th><th>Tyyppi</th><th>h</th><th>Hinta</th><th>Ostaja</th></tr></thead>
                 <tbody>{rows.slice(0, 5).map((r, i) => (
-                  <tr key={i}><td>{r.closing_date}</td><td>{r.title || r.address}</td><td>{r.property_type}</td><td>{r.room_count}</td><td>{r.debt_free_price}</td><td>{r.buyer_name || r.buyer_email}</td></tr>
+                  <tr key={i}><td>{r.closing_date || <span className="muted">puuttuu</span>}</td><td>{r.title || r.address}</td><td>{r.property_type}</td><td>{r.room_count}</td><td>{r.debt_free_price}</td><td>{r.buyer_name || r.buyer_email}</td></tr>
                 ))}</tbody>
               </table>
             </div>
             {check && (
               <div className={`sl-note ${check.errors.length ? "sl-note-warn" : ""}`}>
                 {check.created} kauppaa voidaan tuoda{check.skipped ? `, ${check.skipped} on jo CRM:ssä (ohitetaan)` : ""}.
+                {noDates > 0 && <> {noDates} riviltä puuttuu kauppapäivä, ne tuodaan merkinnällä "päivä puuttuu".</>}
                 {check.errors.length > 0 && <> {check.errors.length} riviä ei kelpaa: {check.errors.slice(0, 5).map((e) => `rivi ${e.row}: ${e.error}`).join("; ")}{check.errors.length > 5 ? " …" : ""}</>}
               </div>
             )}
@@ -357,7 +388,7 @@ function ImportModal({ onClose, onDone }: { onClose: () => void; onDone: () => v
                 <button className="btn btn-primary" disabled={busy || !check || !check.created} onClick={() => run(false)}>{busy ? "Tuodaan…" : `Tuo ${check?.created ?? ""} kauppaa`}</button>
               </div>
             </div>
-            {(missingReq.length > 0 || noProp) && <p className="muted small">Valitse ainakin kauppapäivä ja kohde tai osoite.</p>}
+            {(missingReq.length > 0 || noProp) && <p className="muted small">Valitse ainakin kohde tai osoite.</p>}
           </>
         )}
       </div>

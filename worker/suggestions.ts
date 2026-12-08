@@ -118,7 +118,7 @@ async function refresh(db: D1Database, onlyProperty?: number) {
 
   // Aiemmat ostot: toteutuneet ja sovitut kaupat, kohteen tiedot kaupalta tai CRM-kohteelta
   const { results: deals } = await db.prepare(
-    `SELECT d.id AS deal_id, d.property_id, COALESCE(d.closing_date, d.expected_date, substr(d.created_at, 1, 10)) AS closing_date,
+    `SELECT d.id AS deal_id, d.property_id, CASE WHEN d.closing_date IS NULL AND d.source = 'tuonti' THEN NULL ELSE COALESCE(d.closing_date, d.expected_date, substr(d.created_at, 1, 10)) END AS closing_date,
             COALESCE(d.title, p.title) AS title, COALESCE(d.address, p.address) AS address, COALESCE(d.postal_code, p.postal_code) AS postal_code,
             COALESCE(d.city, p.city) AS city, COALESCE(d.district, p.district) AS district, COALESCE(d.property_type, p.property_type) AS property_type,
             COALESCE(d.room_count, p.room_count) AS room_count, p.rooms AS rooms, COALESCE(d.size_m2, p.size_m2) AS size_m2,
@@ -229,7 +229,7 @@ type SuggestionRow = Omit<Suggestion, "reasons" | "purchase"> & {
 
 const SUGGESTION_SELECT = `
   SELECT s.*, ct.name, ct.email, ct.phone, ct.marketing_ok, p.title AS property_title, p.owner_id AS property_owner_id,
-         COALESCE(d.closing_date, d.expected_date, substr(d.created_at, 1, 10)) AS d_closing,
+         CASE WHEN d.closing_date IS NULL AND d.source = 'tuonti' THEN NULL ELSE COALESCE(d.closing_date, d.expected_date, substr(d.created_at, 1, 10)) END AS d_closing,
          COALESCE(d.title, dp.title) AS d_title, COALESCE(d.address, dp.address) AS d_address,
          COALESCE(d.room_count, dp.room_count) AS d_room_count, dp.rooms AS d_rooms, COALESCE(d.size_m2, dp.size_m2) AS d_size,
          COALESCE(d.debt_free_price, d.price, dp.price) AS d_price, d.tags AS d_tags
@@ -244,9 +244,10 @@ function toSuggestion(r: SuggestionRow): Suggestion {
   return {
     ...rest,
     reasons: parseJson<string[]>(reasons, []),
-    purchase: r.deal_id && d_closing ? {
+    // Vanhalta tuodulta kaupalta voi puuttua päivä: ostaja ehdotetaan silti, aika näytetään "aiemmin".
+    purchase: r.deal_id ? {
       closing_date: d_closing,
-      ago: agoText(d_closing, today()),
+      ago: d_closing ? agoText(d_closing, today()) : "aiemmin",
       summary: purchaseSummary({ title: d_title, address: d_address, room_count: d_room_count, rooms: d_rooms, size_m2: d_size, price: d_price }),
       tags: cleanTags(parseJson<unknown>(d_tags, [])),
     } : null,

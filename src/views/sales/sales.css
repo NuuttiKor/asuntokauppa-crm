@@ -252,3 +252,6 @@
 .sl-bought { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 8px 10px; margin-bottom: 8px; border-radius: 8px; background: var(--brand-mint); color: var(--brand); }
 @media (prefers-color-scheme: dark) { .sl-bought { background: rgba(154, 214, 168, 0.12); color: inherit; } }
 .sl-seg-wrap.sl-seg-tags .sl-seg-btn { text-transform: none; }
+.sl-nodate-pill { font-size: 11px; padding: 1px 7px; border-radius: 999px; background: #fff4d6; color: #7a5a00; white-space: nowrap; }
+.sl-datefill { display: inline-flex; gap: 6px; align-items: center; margin-top: 6px; flex-wrap: wrap; }
+.sl-datefill input[type="date"] { font: inherit; font-size: 13px; padding: 3px 6px; }

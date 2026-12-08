@@ -540,7 +540,8 @@ export interface BuyerRow {
   id: number;
   property_id: number | null;
   lead_id: number | null;
-  closing_date: string;
+  /** null = vanha kauppa, jonka päivä täydennetään myöhemmin */
+  closing_date: string | null;
   title: string | null;
   address: string | null;
   postal_code: string | null;
@@ -570,7 +571,7 @@ export interface BuyerRow {
 export interface BuyersData {
   total_all: number;
   rows: BuyerRow[];
-  summary: { deals: number; buyers: number; marketing_ok: number; without_buyer: number; avg_price: number | null; avg_price_m2: number | null };
+  summary: { deals: number; buyers: number; marketing_ok: number; without_buyer: number; without_date: number; avg_price: number | null; avg_price_m2: number | null };
   types: string[];
   /** Kaikki käytössä olevat tägit ja niiden kauppamäärät. */
   tags: { tag: string; n: number }[];
@@ -578,7 +579,7 @@ export interface BuyersData {
 
 /** Tuotavan kaupan kentät ja otsikot, joista sarake tunnistetaan. */
 export const DEAL_IMPORT_FIELDS: { key: string; label: string; required?: boolean; guesses: string[] }[] = [
-  { key: "closing_date", label: "Kauppapäivä", required: true, guesses: ["kauppapäivä", "kauppapaiva", "päivämäärä", "pvm", "myyty", "kaupantekopäivä", "date"] },
+  { key: "closing_date", label: "Kauppapäivä (voi jättää tyhjäksi)", guesses: ["kauppapäivä", "kauppapaiva", "päivämäärä", "pvm", "myyty", "kaupantekopäivä", "date"] },
   { key: "title", label: "Kohde", guesses: ["kohde", "kohteen nimi", "nimi kohde", "title"] },
   { key: "address", label: "Osoite", guesses: ["osoite", "katuosoite", "address"] },
   { key: "postal_code", label: "Postinumero", guesses: ["postinumero", "postinro", "zip"] },
