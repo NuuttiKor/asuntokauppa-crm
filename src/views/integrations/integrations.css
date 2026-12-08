@@ -116,3 +116,12 @@
   .integ-run-btn { width: 100%; justify-content: center; }
   .integ-tab { height: 30px; }
 }
+
+/* ActiveCampaign → CRM -tuonti (AcImport.tsx) */
+.integ-acimport { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; padding: 12px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg-2); }
+.integ-acimport p { margin: 0; line-height: 1.5; }
+.integ-acimport-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.integ-acimport-row select { flex: 1 1 200px; min-width: 0; }
+.integ-acimport-progress { display: flex; flex-direction: column; gap: 6px; }
+.integ-bar { height: 8px; border-radius: 4px; background: var(--border); overflow: hidden; }
+.integ-bar span { display: block; height: 100%; background: var(--accent); transition: width .3s; }
