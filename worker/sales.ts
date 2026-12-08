@@ -1066,11 +1066,18 @@ sales.post("/deals/import", async (c) => {
       const address = clip(r.address, 200);
       if (!title && !address) throw new SalesError(400, "Kohteen nimi tai osoite puuttuu");
       const price = parseNum(r.debt_free_price) ?? parseNum(r.price);
-      // Päivättömän rivin kaksoiskappale tunnistetaan kohteesta (päivä on voitu jo täydentää CRM:ssä).
-      const dup = await db.prepare(
-        `SELECT id FROM deals WHERE ${closing ? "closing_date = ?1 AND " : "status = 'toteutunut' AND (?1 IS NULL) AND "}
-           COALESCE(address, '') = COALESCE(?2, '') AND COALESCE(title, '') = COALESCE(?3, '') LIMIT 1`,
-      ).bind(closing, address, title ?? address).first();
+      // Päivättömän rivin kaksoiskappale tunnistetaan kohteesta ja ostajasta (päivä on voitu jo täydentää CRM:ssä,
+      // ja samasta talosta voi olla usean eri ostajan kauppoja).
+      const email = clip(r.buyer_email, 200)?.toLowerCase() ?? null;
+      const dup = closing
+        ? await db.prepare(
+          "SELECT id FROM deals WHERE closing_date = ? AND COALESCE(address, '') = COALESCE(?, '') AND COALESCE(title, '') = COALESCE(?, '') LIMIT 1",
+        ).bind(closing, address, title ?? address).first()
+        : await db.prepare(
+          `SELECT d.id FROM deals d WHERE d.status = 'toteutunut' AND COALESCE(d.address, '') = COALESCE(?1, '') AND COALESCE(d.title, '') = COALESCE(?2, '')
+             AND (?3 IS NULL OR EXISTS (SELECT 1 FROM deal_buyers db JOIN contacts ct ON ct.id = db.contact_id WHERE db.deal_id = d.id AND lower(ct.email) = ?3))
+           LIMIT 1`,
+        ).bind(address, title ?? address, email).first();
       if (dup) { result.skipped++; continue; }
       if (dry) { result.created++; continue; }
       const propertyId = findProp(address);
