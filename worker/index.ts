@@ -9,7 +9,7 @@ import contracts from "./contracts";
 import { reports } from "./reports";
 import sales from "./sales";
 import { mdata, mdataIngest } from "./mdata/routes";
-import { runScheduled } from "./mdata/cron";
+import { maybeBackgroundSync, runScheduled } from "./mdata/cron";
 import { propertySyncIngest, notifySite, affectsSite, isNative, parseCrmFields } from "./propertySync";
 import { SYNC_COLUMNS, crmSiteRef } from "../shared/propertySync";
 import {
@@ -178,6 +178,12 @@ async function updateRow(c: C, table: "issues" | "properties" | "users", id: num
     .bind(...values, id)
     .run();
 }
+
+// Mainosalustojen ja ActiveCampaignin luvut haetaan taustalla enintään 3 tunnin välein (ks. worker/mdata/cron.ts).
+app.use("*", async (c, next) => {
+  await maybeBackgroundSync(c.env, c.executionCtx);
+  return next();
+});
 
 app.get("/me", (c) => c.json(c.get("user")));
 
@@ -513,7 +519,7 @@ app.route("/mdata", mdata);
 
 app.all("*", (c) => c.json({ error: "Ei löytynyt" }, 404));
 
-// Ajastus (wrangler.jsonc → triggers.crons): mainosalustojen ja ActiveCampaignin luvut 3 tunnin välein.
+// scheduled jää varalle: jos cron-triggeri lisätään myöhemmin Cloudflaren hallinnasta, sama haku ajetaan.
 export default {
   fetch: app.fetch,
   scheduled(_event, env, ctx) {
