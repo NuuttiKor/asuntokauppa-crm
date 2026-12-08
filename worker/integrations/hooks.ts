@@ -2,11 +2,30 @@
 // toteuttavat nämä. Koukut eivät saa kaataa pyyntöä: virheet kirjataan ja niellään.
 // Kutsu c.executionCtx.waitUntil(...)-kääreen kanssa, jotta vastaus ei odota ulkoisia palveluja.
 
+import { acContactSaved, acLeadCreated, acLeadStageChanged } from "./activecampaign";
+
 export interface HookEnv {
   DB: D1Database;
   [key: string]: unknown;
 }
 
-export async function onContactSaved(_env: HookEnv, _contactId: number): Promise<void> {}
-export async function onLeadCreated(_env: HookEnv, _leadId: number): Promise<void> {}
-export async function onLeadStageChanged(_env: HookEnv, _leadId: number, _from: string, _to: string): Promise<void> {}
+// Viimeinen turvaverkko: yksikään integraatio ei saa heittää virhettä kutsujalle.
+async function safe(fn: () => Promise<void>) {
+  try {
+    await fn();
+  } catch (e) {
+    console.error("Integraatiokoukku epäonnistui", e);
+  }
+}
+
+export async function onContactSaved(env: HookEnv, contactId: number): Promise<void> {
+  await safe(() => acContactSaved(env, contactId));
+}
+
+export async function onLeadCreated(env: HookEnv, leadId: number): Promise<void> {
+  await safe(() => acLeadCreated(env, leadId));
+}
+
+export async function onLeadStageChanged(env: HookEnv, leadId: number, from: string, to: string): Promise<void> {
+  await safe(() => acLeadStageChanged(env, leadId, from, to));
+}

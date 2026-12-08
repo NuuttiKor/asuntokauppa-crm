@@ -13,6 +13,7 @@ import { PropertiesView } from "./views/Properties";
 import { PropertyDetail } from "./views/PropertyDetail";
 import { ActivityView } from "./views/Activity";
 import { TeamView } from "./views/Team";
+import { IntegrationsView } from "./views/integrations/IntegrationsView";
 import { ROLE_LABELS, type Issue } from "../shared/constants";
 
 const NAV = [
@@ -21,6 +22,7 @@ const NAV = [
   { to: "/kohteet", label: "Kohteet", icon: "building" as const },
   { to: "/toiminta", label: "Toiminta", icon: "activity" as const },
   { to: "/tiimi", label: "Tiimi", icon: "team" as const },
+  { to: "/asetukset", label: "Asetukset", icon: "link" as const },
 ];
 
 function isTyping(e: KeyboardEvent) {
@@ -75,6 +77,7 @@ export function App() {
   else if ((m = match("/kohteet/:id", path))) content = <PropertyDetail id={Number(m.id)} onNewIssue={openNewIssue} />;
   else if (path === "/toiminta") content = <ActivityView />;
   else if (path === "/tiimi") content = <TeamView />;
+  else if (path === "/asetukset" || path.startsWith("/asetukset/")) content = <IntegrationsView path={path} />;
   else content = <div className="splash">Sivua ei löytynyt</div>;
 
   const active = (to: string) => (to === "/" ? path === "/" : path.startsWith(to));

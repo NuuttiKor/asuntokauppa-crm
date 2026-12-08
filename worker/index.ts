@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import type { Context, Next } from "hono";
 import { verifyAccessJwt, nameFromEmail } from "./auth";
 import { ensureMigrated } from "./migrate";
+import integrationRoutes from "./integrations/routes";
 import {
   ISSUE_STATUSES,
   PROPERTY_STATUSES,
@@ -447,6 +448,8 @@ app.post("/import/properties", async (c) => {
   }
   return c.json({ created, skipped });
 });
+
+app.route("/", integrationRoutes);
 
 app.all("*", (c) => c.json({ error: "Ei löytynyt" }, 404));
 
