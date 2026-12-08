@@ -16,6 +16,7 @@ import { PipelineTab } from "./Pipeline";
 import { PropertiesTab } from "./PropertiesReport";
 import { PropertyReportView } from "./PropertyReport";
 import { TeamTab } from "./TeamReport";
+import { DemandTab, ProfitTab } from "../profit";
 
 const TABS = [
   { key: "", label: "Yleiskuva" },
@@ -23,6 +24,8 @@ const TABS = [
   { key: "putki", label: "Myyntiputki" },
   { key: "kohteet", label: "Kohteet" },
   { key: "tiimi", label: "Tiimi" },
+  { key: "kannattavuus", label: "Kannattavuus" },
+  { key: "kysynta", label: "Kysyntä" },
 ] as const;
 
 export function ReportsRoutes({ path }: { path: string }) {
@@ -45,7 +48,7 @@ function ReportsView({ tab }: { tab: string }) {
               onClick={() => navigate(t.key ? `/raportit/${t.key}` : "/raportit")}>{t.label}</button>
           ))}
         </div>
-        <PeriodPicker />
+        {current.key !== "kannattavuus" && current.key !== "kysynta" && <PeriodPicker />}
       </header>
       <div className="rp-page">
         {current.key === "" && <OverviewTab />}
@@ -53,6 +56,8 @@ function ReportsView({ tab }: { tab: string }) {
         {current.key === "putki" && <PipelineTab />}
         {current.key === "kohteet" && <PropertiesTab />}
         {current.key === "tiimi" && <TeamTab />}
+        {current.key === "kannattavuus" && <ProfitTab />}
+        {current.key === "kysynta" && <DemandTab />}
       </div>
     </>
   );
