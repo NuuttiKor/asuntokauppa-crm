@@ -30,11 +30,15 @@ export function HomeView() {
         <SalesReminders />
         <ReportsTeaser />
         <RoleSummary />
+        <div className="home-cols">
+        <div className="home-col">
         <HotLeads />
         <section>
           <h3 className="section-title">Omat tehtävät ({mine.length})</h3>
           <IssueList issues={mine} />
         </section>
+        </div>
+        <div className="home-col">
         <section>
           <h3 className="section-title">Katsotuimmat kohteet (7 pv)</h3>
           <div className="mini-list">
@@ -50,6 +54,8 @@ export function HomeView() {
           <h3 className="section-title">Viimeisimmät tapahtumat</h3>
           <ActivityFeed limit={15} />
         </section>
+        </div>
+        </div>
       </div>
     </>
   );

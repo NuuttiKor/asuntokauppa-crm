@@ -1,0 +1,29 @@
+/* Leveät näytöt: sisältö käyttää koko käytettävissä olevan leveyden.
+   Sivujen kiinteät enimmäisleveydet poistetaan, ja etusivun alaosa jaetaan
+   kahteen palstaan, jotta rivit eivät veny kömpelön pitkiksi. Mobiili ja
+   tavallinen kannettava näkymä pysyvät ennallaan. */
+
+.content .home,
+.content .calls,
+.content .integ-page,
+.content .md-page,
+.content .rp-page { max-width: none; }
+
+/* Etusivun palstat: kapealla näytöllä palstat eivät vaikuta asetteluun. */
+.home-cols, .home-col { display: contents; }
+
+@media (min-width: 1400px) {
+  .home-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 28px; align-items: start; }
+  .home-col { display: flex; flex-direction: column; gap: 28px; min-width: 0; }
+
+  /* Kohteen ja tehtävän sivu: leveämpi lukupalsta isolla näytöllä. */
+  .detail-titlebox, .detail-main { max-width: 1240px; }
+
+  /* Puhelut kahteen palstaan, jotta kortit eivät veny koko leveydelle. */
+  .content .calls { display: grid; grid-template-columns: repeat(auto-fill, minmax(560px, 1fr)); align-items: start; }
+  .content .calls > :not(.call-card) { grid-column: 1 / -1; }
+}
+
+@media (min-width: 2000px) {
+  .home-stats { gap: 14px; }
+}
