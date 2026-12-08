@@ -2,6 +2,8 @@ import { Hono } from "hono";
 import type { Context, Next } from "hono";
 import { verifyAccessJwt, nameFromEmail } from "./auth";
 import { ensureMigrated } from "./migrate";
+import { leadRoutes } from "./leads";
+import integrationRoutes from "./integrations/routes";
 import { marketing, marketingIngest } from "./marketing";
 import {
   ISSUE_STATUSES,
@@ -166,6 +168,8 @@ async function updateRow(c: C, table: "issues" | "properties" | "users", id: num
 }
 
 app.get("/me", (c) => c.json(c.get("user")));
+
+app.route("/", leadRoutes);
 
 // ---------------------------------------------------------------------------
 // Käyttäjät
@@ -373,7 +377,7 @@ app.delete("/issues/:id", async (c) => {
 function entityParams(c: C) {
   const type = c.req.query("entity_type");
   const id = Number(c.req.query("entity_id"));
-  if ((type !== "issue" && type !== "property") || !Number.isInteger(id)) throw new HttpError(400, "Kohde puuttuu");
+  if (!["issue", "property", "lead", "contact"].includes(type ?? "") || !Number.isInteger(id)) throw new HttpError(400, "Kohde puuttuu");
   return { type, id };
 }
 
@@ -389,7 +393,7 @@ app.get("/comments", async (c) => {
 
 app.post("/comments", async (c) => {
   const body = await c.req.json<{ entity_type: string; entity_id: number; body: string }>();
-  if (body.entity_type !== "issue" && body.entity_type !== "property") throw new HttpError(400, "Kohde puuttuu");
+  if (!["issue", "property", "lead", "contact"].includes(body.entity_type)) throw new HttpError(400, "Kohde puuttuu");
   const text = String(body.body ?? "").trim();
   if (!text) throw new HttpError(400, "Kommentti on tyhjä");
   const row = await c.env.DB.prepare(
@@ -412,6 +416,8 @@ app.get("/activity", async (c) => {
         WHEN 'user' THEN (SELECT name FROM users WHERE id = a.entity_id)
         WHEN 'email_send' THEN (SELECT title FROM email_sends WHERE id = a.entity_id)
         WHEN 'marketing_event' THEN (SELECT title FROM marketing_events WHERE id = a.entity_id)
+        WHEN 'lead' THEN (SELECT COALESCE(l.title, c.name, 'Liidi') FROM leads l LEFT JOIN contacts c ON c.id = l.contact_id WHERE l.id = a.entity_id)
+        WHEN 'contact' THEN (SELECT COALESCE(name, email, phone) FROM contacts WHERE id = a.entity_id)
       END AS entity_title
     FROM activity_log a`;
   const stmt = type && id
@@ -454,6 +460,7 @@ app.post("/import/properties", async (c) => {
   return c.json({ created, skipped });
 });
 
+app.route("/", integrationRoutes);
 // Markkinoinnin tilannekuva, ks. worker/marketing.ts
 app.route("/marketing", marketing);
 

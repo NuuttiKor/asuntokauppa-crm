@@ -14,15 +14,27 @@ import { PropertyDetail } from "./views/PropertyDetail";
 import { ActivityView } from "./views/Activity";
 import { TeamView } from "./views/Team";
 import { MarketingView } from "./views/Marketing";
+import { IntegrationsView } from "./views/integrations/IntegrationsView";
 import { ROLE_LABELS, type Issue } from "../shared/constants";
+import { LeadsView } from "./views/leads/LeadsView";
+import { LeadDetail } from "./views/leads/LeadDetail";
+import { ContactsView } from "./views/leads/ContactsView";
+import { ContactDetail } from "./views/leads/ContactDetail";
+import { CallsView } from "./views/leads/CallsView";
+import { LIcon, NewLeadModal, type LIconName, type NewLeadDefaults } from "./views/leads/common";
+import { useCallsCount } from "./leadsStore";
 
-const NAV = [
+const NAV: { to: string; label: string; icon: "home" | "issues" | "building" | "activity" | "team" | "link" | "megaphone"; lead?: LIconName }[] = [
   { to: "/", label: "Etusivu", icon: "home" as const },
+  { to: "/liidit", label: "Liidit", icon: "issues", lead: "leads" },
+  { to: "/puhelut", label: "Puhelut", icon: "issues", lead: "phone" },
+  { to: "/henkilot", label: "Henkilöt", icon: "team", lead: "people" },
   { to: "/tehtavat", label: "Tehtävät", icon: "issues" as const },
   { to: "/kohteet", label: "Kohteet", icon: "building" as const },
   { to: "/markkinointi", label: "Markkinointi", icon: "megaphone" as const },
   { to: "/toiminta", label: "Toiminta", icon: "activity" as const },
   { to: "/tiimi", label: "Tiimi", icon: "team" as const },
+  { to: "/asetukset", label: "Asetukset", icon: "link" as const },
 ];
 
 function isTyping(e: KeyboardEvent) {
@@ -36,6 +48,8 @@ export function App() {
   const [palette, setPalette] = useState(false);
   const [newIssue, setNewIssue] = useState<Partial<Issue> | null>(null);
   const [newProperty, setNewProperty] = useState(false);
+  const [newLead, setNewLead] = useState<NewLeadDefaults | null>(null);
+  const callsCount = useCallsCount();
   const gPressed = useRef(0);
 
   const openNewIssue = useCallback((d?: Partial<Issue>) => setNewIssue(d ?? {}), []);
@@ -43,20 +57,20 @@ export function App() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") { e.preventDefault(); setPalette((p) => !p); return; }
-      if (isTyping(e) || e.metaKey || e.ctrlKey || e.altKey || palette || newIssue || newProperty) return;
+      if (isTyping(e) || e.metaKey || e.ctrlKey || e.altKey || palette || newIssue || newProperty || newLead) return;
       const k = e.key.toLowerCase();
       if (k === "c") { e.preventDefault(); openNewIssue(path.startsWith("/kohteet/") ? { property_id: Number(path.split("/")[2]) } : undefined); }
       else if (k === "/") { e.preventDefault(); setPalette(true); }
       else if (k === "g") gPressed.current = Date.now();
       else if (Date.now() - gPressed.current < 1000) {
-        const to = { h: "/", t: "/tehtavat", k: "/kohteet", m: "/markkinointi", a: "/toiminta" }[k];
+        const to = { h: "/", t: "/tehtavat", k: "/kohteet", m: "/markkinointi", a: "/toiminta", l: "/liidit", p: "/puhelut", e: "/henkilot" }[k];
         if (to) navigate(to);
         gPressed.current = 0;
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [palette, newIssue, newProperty, path, navigate, openNewIssue]);
+  }, [palette, newIssue, newProperty, newLead, path, navigate, openNewIssue]);
 
   if (loading) return <div className="splash">Ladataan…</div>;
   if (error || !me)
@@ -78,11 +92,17 @@ export function App() {
   else if (path === "/markkinointi" || (m = match("/markkinointi/:tab", path))) content = <MarketingView tab={m?.tab ?? ""} />;
   else if (path === "/toiminta") content = <ActivityView />;
   else if (path === "/tiimi") content = <TeamView />;
+  else if (path === "/liidit") content = <LeadsView onNew={() => setNewLead({})} />;
+  else if ((m = match("/liidit/:id", path))) content = <LeadDetail key={m.id} id={Number(m.id)} />;
+  else if (path === "/henkilot") content = <ContactsView />;
+  else if ((m = match("/henkilot/:id", path))) content = <ContactDetail key={m.id} id={Number(m.id)} />;
+  else if (path === "/puhelut") content = <CallsView />;
+  else if (path === "/asetukset" || path.startsWith("/asetukset/")) content = <IntegrationsView path={path} />;
   else content = <div className="splash">Sivua ei löytynyt</div>;
 
   const active = (to: string) => (to === "/" ? path === "/" : path.startsWith(to));
   const myOpen = issues.filter((i) => i.assignee_id === me.id && !["done", "canceled"].includes(i.status)).length;
-  const fabAction = path.startsWith("/kohteet") && !match("/kohteet/:id", path) ? () => setNewProperty(true) : () => openNewIssue(match("/kohteet/:id", path) ? { property_id: Number(path.split("/")[2]) } : undefined);
+  const fabAction = path === "/liidit" ? () => setNewLead({}) : path.startsWith("/kohteet") && !match("/kohteet/:id", path) ? () => setNewProperty(true) : () => openNewIssue(match("/kohteet/:id", path) ? { property_id: Number(path.split("/")[2]) } : undefined);
 
   return (
     <div className="shell">
@@ -97,8 +117,9 @@ export function App() {
         <div className="nav">
           {NAV.map((n) => (
             <Link key={n.to} to={n.to} className={`nav-item ${active(n.to) ? "nav-active" : ""}`}>
-              <Icon name={n.icon} size={16} /> {n.label}
+              {n.lead ? <LIcon name={n.lead} size={16} /> : <Icon name={n.icon} size={16} />} {n.label}
               {n.to === "/tehtavat" && myOpen > 0 && <span className="nav-count">{myOpen}</span>}
+              {n.to === "/puhelut" && callsCount > 0 && <span className="nav-count">{callsCount}</span>}
             </Link>
           ))}
         </div>
@@ -112,9 +133,9 @@ export function App() {
       </nav>
       <div className="content">{content}</div>
       <nav className="tabbar">
-        {NAV.filter((n) => n.to !== "/tiimi").map((n) => (
+        {NAV.filter((n) => ["/", "/liidit", "/tehtavat", "/kohteet", "/markkinointi"].includes(n.to)).map((n) => (
           <Link key={n.to} to={n.to} className={`tabbar-item ${active(n.to) ? "tabbar-active" : ""}`}>
-            <Icon name={n.icon} size={20} />
+            {n.lead ? <LIcon name={n.lead} size={20} /> : <Icon name={n.icon} size={20} />}
             <span>{n.label}</span>
           </Link>
         ))}
@@ -123,9 +144,10 @@ export function App() {
         </button>
       </nav>
       <button className="fab" onClick={fabAction} aria-label="Lisää uusi"><Icon name="plus" size={22} /></button>
-      {palette && <CommandPalette onClose={() => setPalette(false)} onNewIssue={() => openNewIssue()} onNewProperty={() => setNewProperty(true)} />}
+      {palette && <CommandPalette onClose={() => setPalette(false)} onNewIssue={() => openNewIssue()} onNewProperty={() => setNewProperty(true)} onNewLead={() => setNewLead({})} />}
       {newIssue && <NewIssueModal defaults={newIssue} onClose={() => setNewIssue(null)} />}
       {newProperty && <NewPropertyModal onClose={() => setNewProperty(false)} />}
+      {newLead && <NewLeadModal defaults={newLead} onClose={() => setNewLead(null)} />}
       {toastMsg && <div className="toast" role="status">{toastMsg}</div>}
     </div>
   );

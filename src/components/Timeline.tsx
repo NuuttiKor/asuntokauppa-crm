@@ -7,6 +7,7 @@ import {
   ISSUE_STATUS_LABELS, PRIORITY_LABELS, PROPERTY_STATUS_LABELS,
   type IssueStatus, type PropertyStatus,
 } from "../../shared/constants";
+import { CONTACT_KIND_LABELS, LEAD_SOURCE_LABELS, LEAD_STAGE_LABELS, type ContactKind, type LeadSource, type LeadStage } from "../../shared/leads";
 
 const FIELD_LABELS: Record<string, string> = {
   title: "otsikon", description: "kuvauksen", status: "tilan", priority: "prioriteetin",
@@ -15,6 +16,9 @@ const FIELD_LABELS: Record<string, string> = {
   rooms: "huoneistoselitelmän", size_m2: "pinta-alan", price: "hinnan", owner_id: "vastuuhenkilön",
   drive_url: "Drive-kansion", site_url: "kohdesivun", site_ref: "sivustotunnisteen",
   name: "nimen", role: "roolin", is_admin: "ylläpito-oikeuden", active: "tilin tilan",
+  stage: "vaiheen", source: "lähteen", next_action: "seuraavan toimenpiteen", next_action_date: "toimenpiteen päivän",
+  lost_reason: "menetyksen syyn", contact_id: "henkilön", email: "sähköpostin", phone: "puhelinnumeron",
+  kind: "tyypin", marketing_ok: "markkinointiluvan",
 };
 
 export function useDescribeChange() {
@@ -22,11 +26,17 @@ export function useDescribeChange() {
   return (entityType: string, field: string, to: unknown): string => {
     const label = FIELD_LABELS[field] ?? field;
     if (field === "description") return "päivitti kuvauksen";
+    if (field === "message") return "päivitti viestin";
+    if (field === "notes") return "päivitti muistiinpanot";
+    if (field === "marketing_ok") return to ? "antoi markkinointiluvan" : "poisti markkinointiluvan";
     let value: string;
     if (to === null || to === undefined || to === "") return `tyhjensi ${label}`;
     if (field === "status") value = entityType === "property"
       ? PROPERTY_STATUS_LABELS[to as PropertyStatus] : ISSUE_STATUS_LABELS[to as IssueStatus];
     else if (field === "priority") value = PRIORITY_LABELS[Number(to)];
+    else if (field === "stage") value = LEAD_STAGE_LABELS[to as LeadStage] ?? String(to);
+    else if (field === "source") value = LEAD_SOURCE_LABELS[to as LeadSource] ?? String(to);
+    else if (field === "kind") value = CONTACT_KIND_LABELS[to as ContactKind] ?? String(to);
     else if (field === "assignee_id" || field === "owner_id") value = userName(Number(to));
     else if (field === "property_id") value = properties.find((p) => p.id === Number(to))?.title ?? `#${to}`;
     else if (field === "labels") value = (to as string[]).join(", ") || "–";
@@ -37,7 +47,7 @@ export function useDescribeChange() {
 
 type Item = { kind: "comment"; at: string; c: Comment } | { kind: "activity"; at: string; a: Activity };
 
-export function Timeline({ entityType, entityId, refreshKey }: { entityType: "issue" | "property"; entityId: number; refreshKey: unknown }) {
+export function Timeline({ entityType, entityId, refreshKey }: { entityType: "issue" | "property" | "lead" | "contact"; entityId: number; refreshKey: unknown }) {
   const { users, userName, toast } = useStore();
   const describe = useDescribeChange();
   const [items, setItems] = useState<Item[]>([]);
@@ -93,7 +103,8 @@ export function Timeline({ entityType, entityId, refreshKey }: { entityType: "is
               <Avatar user={users.find((u) => u.id === it.a.user_id)} size={16} />
               <span>
                 <strong>{userName(it.a.user_id)}</strong>{" "}
-                {it.a.action === "created" && (entityType === "issue" ? "loi tehtävän" : "loi kohteen")}
+                {it.a.action === "created" && ({ issue: "loi tehtävän", property: "loi kohteen", lead: "loi liidin", contact: "lisäsi henkilön" }[entityType])}
+                {it.a.action === "call_logged" && "kirjasi puhelun"}
                 {it.a.action === "imported" && "toi kohteen"}
                 {it.a.action === "marketing" && String(it.a.changes?.kuvaus?.[1] ?? "päivitti markkinointia")}
                 {it.a.action === "updated" && it.a.changes &&

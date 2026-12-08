@@ -7,6 +7,7 @@ import { Icon } from "../components/icons";
 import { Avatar, EmptyState, fmtDate } from "../components/ui";
 import { IssueList } from "./Issues";
 import { PropertyMarketing } from "../components/PropertyMarketing";
+import { PropertyInterest } from "./leads/PropertyInterest";
 import { PROPERTY_STATUSES, PROPERTY_STATUS_LABELS, type Issue, type Property } from "../../shared/constants";
 
 type Field = { key: keyof Property; label: string; type?: "number" | "url"; mode?: "numeric" | "decimal" };
@@ -116,6 +117,7 @@ export function PropertyDetail({ id, onNewIssue }: { id: number; onNewIssue: (d:
         </div>
         <main className="detail-main">
           <ViewsChart propertyId={p.id} total={p.views_total ?? 0} week={p.views_7d ?? 0} />
+          <PropertyInterest propertyId={p.id} />
           <section>
             <div className="section-head">
               <h3 className="section-title">Tehtävät</h3>
