@@ -51,6 +51,28 @@ POST /api/ingest/marketing/email-send
 Luvut ovat kampanjan kokonaismääriä, joten saman tiedon voi lähettää uudelleen. Kanava merkitään tällöin
 automaattiseksi (*auto*). Kanavat: `website, etuovi, oikotie, meta, google_ads, chatgpt_ads, email, some`.
 
+## Raportit
+
+**Raportit-sivu** (`/raportit`, pikanäppäin `G` + `R`, etusivulla tiivistelmä). Kaikki luvut lasketaan olemassa olevasta
+datasta (liidit, puhelinklikkaukset, kävijät, katselut, markkinointikanavat ja tapahtumaloki) valitulle ajanjaksolle
+ja verrataan edelliseen yhtä pitkään jaksoon. Ajat Suomen aikaa.
+
+- *Yleiskuva*: automaattiset havainnot, tunnusluvut (yhteydenotot, näytöt, tarjoukset, kaupat, kulut, hinta per yhteydenotto,
+  vasteaika), kuukausitavoitteet (johto asettaa), kehitys ajan yli, lähteet, putki, kiinnostavimmat kohteet ja datan laatu.
+- *Lähteet*: kanavat (Meta, Google Ads, ChatGPT Ads, tekoälyhaut, orgaaninen haku, sähköpostilista, some, Etuovi/Oikotie,
+  suositus, suora) kävijöineen, liideineen, näyttöön etenemisineen ja kuluineen, yhteydenottotavat ja kampanjat (utm_campaign).
+  Liidit saa CSV:nä (`GET /api/reports/leads.csv?from=&to=`, avautuu Excelissä ja Sheetsissä).
+- *Myyntiputki*: jakson liidien läpimeno vaiheittain, keskimääräinen aika vaiheessa, menetyksen syyt ja yhteydenottojen ajankohdat.
+- *Kohteet*: jokaisen kohteen tila ja kesto, myyntiaika, katselut 8 viikolta ja suunta, yhteydenotot, näytöt, tarjoukset,
+  paras kanava, kulut ja huomiot (esim. paljon katseluja mutta ei yhteydenottoja). Kohteen oma raportti (`/raportit/kohteet/:id`)
+  näyttää tilahistorian ja viikoittaisen kehityksen, ja siitä tulostetaan **myyjäraportti** ilman ostajien henkilötietoja.
+- *Tiimi*: vastuuhenkilöittäin avoimet, päivittämättömät ja myöhässä olevat liidit, näytöt, kaupat, vasteaika ja kirjaukset.
+
+Kanava päätellään kampanjatunnisteista (`gclid`, `fbclid`, `utm_*`), muuten henkilön ensimmäisen käynnin lähteestä ja viittaavasta
+sivusta, ja käsin lisätyssä liidissä valitusta lähteestä (`shared/reports.ts`, `classifyChannel`). Näyttö, tarjous ja kauppa
+lasketaan liidin vaiheen muutoksista tapahtumalokissa. Rajapinta: `worker/reports.ts` (`/api/reports/*`), oma taulu vain
+`report_targets` (migraatio `0600_raportit.sql`).
+
 ## Myynti: näytöt, tarjoukset, kaupat ja hakutoiveet
 
 - **Myynti-sivu** (`/myynti`, pikanäppäin `G` + `S`): *Tulos ja ennuste* (kaupat, palkkiot, myyntiaika, toteutunut hinta
@@ -68,6 +90,23 @@ automaattiseksi (*auto*). Kanavat: `website, etuovi, oikotie, meta, google_ads, 
   ja kohdekansion jakamisen palvelutilille lukuoikeudella. Ohje: Myynti › Asiakirjat.
 
 Koodi: `worker/sales.ts`, `worker/drive.ts`, `shared/sales.ts`, `src/views/sales/`, migraatio `0700_naytot_kaupat.sql`.
+
+## Markkinointidata ja liidien alkuperä
+
+- **Markkinointi → Mainonta ja haku** (`/markkinointi/mainonta`): kulut, näytöt, klikit ja liidin hinta alustoittain
+  (Meta, Google Ads, ChatGPT Ads) ja kampanjoittain, kampanjan kohde (päätellään laskeutumissivusta tai nimestä, voi valita käsin),
+  sivuston käynnit lähteittäin (GA4), Google-haun hakusanat (Search Console) ja uutiskirjeiden avaukset ja klikit.
+- **Liidin ja henkilön kortilla** *Alkuperä ja kiinnostus*: ensimmäinen ja viimeisin lähde (kanava, kampanja, mainos), yhteydenoton lähde,
+  käynnit, katsotut kohteet katselukertoineen ja uutiskirjeiden avaukset. Avaukset ja klikit nostavat lämpöpisteitä.
+- **Kohteen sivulla** *Mainonta, kävijät ja haut*. Kohteeseen kytkettyjen kampanjoiden luvut kootaan myös markkinoinnin kanaviin
+  (`data_source = auto`) ja raportit käyttävät mainostilien tarkkoja päiväkuluja.
+- Kytkennät ja ohjeet: **Asetukset → Integraatiot → Markkinointidata**.
+  - Meta: `META_ACCESS_TOKEN` (Secret, järjestelmäkäyttäjän tunnus, `ads_read`) ja `META_AD_ACCOUNT_ID`. Haetaan 3 tunnin välein (cron).
+  - ChatGPT Ads: `CHATGPT_ADS_API_KEY` (Secret). Haetaan 3 tunnin välein.
+  - Google Ads ja GA4 + Search Console: valmiit skriptit Integraatiot-sivulla (Google Ads -skripti ja Google Apps Script),
+    jotka lähettävät tiedot polkuihin `/api/ingest/mdata/ads` ja `/api/ingest/mdata/web` skriptiavaimella. Kehittäjätunnuksia ei tarvita.
+  - ActiveCampaign: sama webhook kuin peruutuksille, tapahtumat *Opens* ja *Clicks a link*. Lähetysten luvut haetaan API:sta.
+- Tietomalli: `migrations/0700_markkinointidata.sql`, koodi `worker/mdata/`, `shared/marketingData.ts`, `shared/marketingScripts.ts`, `src/views/mdata/`.
 
 ## Kehitys omalla koneella
 

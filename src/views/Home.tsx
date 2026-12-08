@@ -4,6 +4,7 @@ import { IssueList } from "./Issues";
 import { ActivityFeed } from "./Activity";
 import { RoleSummary } from "../components/RoleSummary";
 import { HotLeads } from "./leads/HotLeads";
+import { ReportsTeaser } from "./reports";
 import { PROPERTY_STATUSES, PROPERTY_STATUS_LABELS } from "../../shared/constants";
 
 export function HomeView() {
@@ -25,6 +26,7 @@ export function HomeView() {
             </Link>
           ))}
         </section>
+        <ReportsTeaser />
         <RoleSummary />
         <HotLeads />
         <section>

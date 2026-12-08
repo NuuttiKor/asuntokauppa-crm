@@ -6,7 +6,10 @@ import { leadRoutes } from "./leads";
 import integrationRoutes from "./integrations/routes";
 import { marketing, marketingIngest } from "./marketing";
 import contracts from "./contracts";
+import { reports } from "./reports";
 import sales from "./sales";
+import { mdata, mdataIngest } from "./mdata/routes";
+import { runScheduled } from "./mdata/cron";
 import { propertySyncIngest, notifySite, affectsSite, isNative, parseCrmFields } from "./propertySync";
 import { SYNC_COLUMNS, crmSiteRef } from "../shared/propertySync";
 import {
@@ -84,6 +87,8 @@ app.post("/ingest/view", requireIngestToken, async (c) => {
 app.route("/ingest/marketing", marketingIngest);
 // Kohteiden synkka WordPressin kanssa, ks. worker/propertySync.ts
 app.route("/ingest/properties", propertySyncIngest);
+// Markkinointidata skripteiltä (Google Ads, Google Analytics / Search Console), ks. worker/mdata/routes.ts
+app.route("/ingest/mdata", mdataIngest);
 
 // ---------------------------------------------------------------------------
 // Kirjautunut käyttäjä
@@ -503,6 +508,15 @@ app.route("/contracts", contracts);
 // Näytöt, tarjoukset, kaupat, hakutoiveet ja Drive-tiedostot, ks. worker/sales.ts
 app.route("/sales", sales);
 
+app.route("/reports", reports);
+app.route("/mdata", mdata);
+
 app.all("*", (c) => c.json({ error: "Ei löytynyt" }, 404));
 
-export default app;
+// Ajastus (wrangler.jsonc → triggers.crons): mainosalustojen ja ActiveCampaignin luvut 3 tunnin välein.
+export default {
+  fetch: app.fetch,
+  scheduled(_event, env, ctx) {
+    ctx.waitUntil(runScheduled(env));
+  },
+} satisfies ExportedHandler<Env>;

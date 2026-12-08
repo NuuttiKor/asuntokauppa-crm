@@ -7,6 +7,7 @@ import { Icon } from "../components/icons";
 import { Avatar, EmptyState, fmtDate } from "../components/ui";
 import { IssueList } from "./Issues";
 import { PropertyMarketing } from "../components/PropertyMarketing";
+import { PropertyAdsCard } from "./mdata/PropertyAdsCard";
 import { PropertyContracts } from "./contracts";
 import { PropertyInterest } from "./leads/PropertyInterest";
 import { PropertyDrive, PropertySales } from "./sales";
@@ -164,6 +165,7 @@ export function PropertyDetail({ id, onNewIssue }: { id: number; onNewIssue: (d:
         </button>
         <span className="muted">Kohteet › K-{p.id}</span>
         <span className="spacer" />
+        <button className="btn" onClick={() => navigate(`/raportit/kohteet/${p.id}`)}><Icon name="chart" size={14} />Raportti</button>
         {p.drive_url && <a className="btn" href={p.drive_url} target="_blank" rel="noreferrer"><Icon name="folder" size={14} />Kuvat ja dokumentit</a>}
       </header>
       <div className="detail-body">
@@ -190,6 +192,7 @@ export function PropertyDetail({ id, onNewIssue }: { id: number; onNewIssue: (d:
           </section>
           <PropertyDrive propertyId={p.id} driveUrl={p.drive_url} />
           <PropertyMarketing propertyId={p.id} />
+          <PropertyAdsCard propertyId={p.id} />
           <PropertyContracts propertyId={p.id} />
           <Timeline entityType="property" entityId={p.id} refreshKey={p.updated_at} />
         </main>

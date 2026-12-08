@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { api } from "../../api";
 import { useStore } from "../../store";
 import { fmtRelative } from "../../components/ui";
+import { MarketingIntegrations } from "../mdata/MarketingIntegrations";
 
 // Integraatioiden tila. Palvelin palauttaa vain totuusarvoja ja lukuja, ei salaisuuksien arvoja.
 interface StatusResponse {
@@ -21,21 +22,21 @@ interface StatusResponse {
 
 export const CRM_URL = "https://asuntokauppa-crm.ap-kodit.workers.dev";
 
-type Tone = "ok" | "warn" | "off" | "soon";
+export type Tone = "ok" | "warn" | "off" | "soon";
 const TONE_LABEL: Record<Tone, string> = { ok: "Käytössä", warn: "Tarkista", off: "Ei käytössä", soon: "Tulossa" };
 
-function Pill({ tone, children }: { tone: Tone; children?: ReactNode }) {
+export function Pill({ tone, children }: { tone: Tone; children?: ReactNode }) {
   return <span className={`integ-pill integ-pill-${tone}`}>{children ?? TONE_LABEL[tone]}</span>;
 }
 
-const VARS_STEP = (
+export const VARS_STEP = (
   <>
     Cloudflaressa: <b>Workers &amp; Pages → asuntokauppa-crm → Settings → Variables and Secrets</b>. Osio on
     asetussivun <b>yläosassa</b>. Älä käytä alempana olevaa <i>Build</i>-osion muuttujia, ne eivät näy CRM:lle.
   </>
 );
 
-function Card({ name, logo, tone, pill, children, steps, stepsOpen, wide }: {
+export function Card({ name, logo, tone, pill, children, steps, stepsOpen, wide }: {
   name: string; logo: string; tone: Tone; pill?: ReactNode; children?: ReactNode;
   steps?: ReactNode[]; stepsOpen?: boolean; wide?: boolean;
 }) {
@@ -57,7 +58,7 @@ function Card({ name, logo, tone, pill, children, steps, stepsOpen, wide }: {
   );
 }
 
-function Metric({ label, value, warn }: { label: string; value: ReactNode; warn?: boolean }) {
+export function Metric({ label, value, warn }: { label: string; value: ReactNode; warn?: boolean }) {
   return (
     <div className="integ-metric">
       <span className="integ-metric-label">{label}</span>
@@ -69,7 +70,7 @@ function Metric({ label, value, warn }: { label: string; value: ReactNode; warn?
 const yesNo = (b: boolean) => (b ? "Asetettu" : "Puuttuu");
 const sum = (o: Record<string, number>, key: string) => o[key] ?? 0;
 
-function Copy({ text }: { text: string }) {
+export function Copy({ text }: { text: string }) {
   const { toast } = useStore();
   return (
     <button className="btn btn-small" onClick={() => navigator.clipboard?.writeText(text).then(() => toast("Kopioitu"), () => toast("Kopiointi ei onnistunut"))}>
@@ -145,7 +146,7 @@ export function StatusPage() {
           steps={[
             <>Kirjaudu ActiveCampaigniin ja avaa <b>Settings → Developer</b>. Sivulla näkyvät <i>URL</i> (esim. <code>https://yritys.api-us1.com</code>) ja <i>Key</i>.</>,
             <>{VARS_STEP} Lisää kolme muuttujaa: <code>AC_API_URL</code> (tyyppi <b>Text</b>) = URL, <code>AC_API_KEY</code> (tyyppi <b>Secret</b>) = Key ja halutessasi <code>AC_LIST_ID</code> (Text) = markkinointilistan numero. Numero näkyy, kun avaat listan kohdasta <b>Lists</b>: osoiterivillä <code>listid=…</code>. Paina <b>Deploy</b>.</>,
-            <>Peruutukset takaisin CRM:ään: ActiveCampaignissa <b>Settings → Developer → Manage Webhooks → Add</b>. Osoitteeksi <code>{CRM_URL}/api/ingest/activecampaign?token=</code> ja perään INGEST_TOKEN-arvo. Valitse tapahtumaksi <b>Unsubscribes</b> ja lähteiksi kaikki.</>,
+            <>Peruutukset takaisin CRM:ään: ActiveCampaignissa <b>Settings → Developer → Manage Webhooks → Add</b>. Osoitteeksi <code>{CRM_URL}/api/ingest/activecampaign?token=</code> ja perään INGEST_TOKEN-arvo. Valitse tapahtumiksi <b>Unsubscribes</b>, <b>Opens</b> ja <b>Clicks a link</b> (avaukset ja klikit näkyvät henkilön kortilla ja nostavat lämpöpisteitä) ja lähteiksi kaikki. Jos webhook on jo olemassa, avaa se ja lisää ruksit.</>,
             <>Tallenna jokin henkilö CRM:ssä. <i>Viimeisin synkronointi</i> päivittyy tälle kortille muutamassa sekunnissa.</>,
           ]}>
           <Metric label="API-osoite ja avain" value={ac.configured ? "Asetettu" : !ac.api_url_set && !ac.api_key_set ? "Puuttuu" : !ac.api_url_set ? "AC_API_URL puuttuu" : "AC_API_KEY puuttuu"} warn={!ac.configured} />
@@ -220,41 +221,7 @@ export function StatusPage() {
         </ul>
       </section>
 
-      <h3 className="integ-section">Tulossa</h3>
-      <div className="integ-grid">
-        <Card name="Meta (Facebook ja Instagram)" logo="M" tone="soon" steps={[
-          <>Tarvitaan Meta Business -tililtä <b>järjestelmäkäyttäjä</b> (Business Settings → Users → System users) ja sen pääsytunnus oikeuksilla <i>leads_retrieval</i> ja <i>ads_read</i>.</>,
-          <>Lisäksi Facebook-sivun tunnus ja mainostilin tunnus (act_…).</>,
-          <>Tunnus tallennettaisiin Cloudflareen Secretiksi kuten muutkin avaimet.</>,
-        ]}>
-          <p className="integ-soon-text">CRM näyttäisi Facebookin ja Instagramin liidilomakkeiden yhteydenotot suoraan liideinä, kampanjoiden kulut ja hinnan per liidi sekä sen, mistä mainoksesta sivustolle tullut ostaja tuli.</p>
-        </Card>
-        <Card name="Google Ads" logo="G" tone="soon" steps={[
-          <>Tarvitaan Google Ads -tilin <b>kehittäjätunnus</b> (Tools → API Center), Google Cloudin OAuth-asiakas ja mainostilin asiakastunnus (123-456-7890).</>,
-          <>Yksi tiimistä kirjautuu kerran Google-tunnuksella ja hyväksyy lukuoikeuden.</>,
-        ]}>
-          <p className="integ-soon-text">CRM näyttäisi kulut, klikkaukset ja konversiot kampanjoittain, yhdistäisi liidin mainosklikkaukseen (gclid) ja voisi ilmoittaa toteutuneet kaupat takaisin Googlelle konversioina.</p>
-        </Card>
-        <Card name="Google Analytics 4" logo="GA" tone="soon" steps={[
-          <>Google Cloudiin luodaan <b>palvelutili</b> (service account) ja sille avain.</>,
-          <>Palvelutilin sähköpostiosoite lisätään GA4:ssä käyttäjäksi: <b>Admin → Property access management → +</b>, rooli <i>Viewer</i>.</>,
-          <>Tarvitaan GA4-kiinteistön tunnus (Admin → Property details → Property ID).</>,
-        ]}>
-          <p className="integ-soon-text">CRM näyttäisi kohdesivujen kävijät ja liikenteen lähteet (haku, some, mainokset) kohteen sivulla sekä vertailun CRM:n omaan kävijäseurantaan.</p>
-        </Card>
-        <Card name="Google Search Console" logo="SC" tone="soon" steps={[
-          <>Sama palvelutili kuin GA4:ssä lisätään Search Consolessa käyttäjäksi: <b>Settings → Users and permissions → Add user</b>, oikeus <i>Restricted</i>.</>,
-          <>Tarvitaan sivuston osoite sellaisena kuin se on Search Consolessa (esim. <code>https://asuntokauppa.com/</code>).</>,
-        ]}>
-          <p className="integ-soon-text">CRM näyttäisi, millä hakusanoilla kohdesivuja löydetään Googlesta, sekä näyttökerrat ja klikkaukset kohteittain.</p>
-        </Card>
-        <Card name="ChatGPT-mainonta" logo="AI" tone="soon" steps={[
-          <>Kun OpenAI avaa mainostajille raportointirajapinnan, tarvitaan mainostilin API-avain, joka tallennetaan Cloudflareen Secretiksi.</>,
-          <>Jo nyt: lisää ChatGPT-mainosten linkkeihin <code>utm_source=chatgpt</code>, niin sivustolta tulevat liidit merkitään lähteellä <i>ChatGPT</i>.</>,
-        ]}>
-          <p className="integ-soon-text">CRM näyttäisi ChatGPT-mainonnan kulut rinnakkain sieltä tulleiden liidien ja kauppojen kanssa, jolloin kanavien hintaa per liidi voi verrata.</p>
-        </Card>
-      </div>
+      <MarketingIntegrations />
       {!me?.is_admin && <p className="muted small">Asetuksia muuttaa ylläpitäjä Cloudflaren hallinnassa.</p>}
     </div>
   );

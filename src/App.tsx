@@ -15,6 +15,7 @@ import { ActivityView } from "./views/Activity";
 import { TeamView } from "./views/Team";
 import { MarketingView } from "./views/Marketing";
 import { ContractsRoutes } from "./views/contracts";
+import { ReportsRoutes } from "./views/reports";
 import { SalesView } from "./views/sales";
 import { IntegrationsView } from "./views/integrations/IntegrationsView";
 import { ROLE_LABELS, type Issue } from "../shared/constants";
@@ -26,7 +27,7 @@ import { CallsView } from "./views/leads/CallsView";
 import { LIcon, NewLeadModal, type LIconName, type NewLeadDefaults } from "./views/leads/common";
 import { useCallsCount } from "./leadsStore";
 
-const NAV: { to: string; label: string; icon: "home" | "issues" | "building" | "activity" | "team" | "link" | "megaphone" | "doc" | "key"; lead?: LIconName }[] = [
+const NAV: { to: string; label: string; icon: "home" | "issues" | "building" | "activity" | "team" | "link" | "megaphone" | "doc" | "key" | "chart"; lead?: LIconName }[] = [
   { to: "/", label: "Etusivu", icon: "home" as const },
   { to: "/liidit", label: "Liidit", icon: "issues", lead: "leads" },
   { to: "/puhelut", label: "Puhelut", icon: "issues", lead: "phone" },
@@ -36,6 +37,7 @@ const NAV: { to: string; label: string; icon: "home" | "issues" | "building" | "
   { to: "/myynti", label: "Myynti", icon: "key" as const },
   { to: "/markkinointi", label: "Markkinointi", icon: "megaphone" as const },
   { to: "/kauppakirjat", label: "Kauppakirjat", icon: "doc" as const },
+  { to: "/raportit", label: "Raportit", icon: "chart" as const },
   { to: "/toiminta", label: "Toiminta", icon: "activity" as const },
   { to: "/tiimi", label: "Tiimi", icon: "team" as const },
   { to: "/asetukset", label: "Asetukset", icon: "link" as const },
@@ -67,7 +69,7 @@ export function App() {
       else if (k === "/") { e.preventDefault(); setPalette(true); }
       else if (k === "g") gPressed.current = Date.now();
       else if (Date.now() - gPressed.current < 1000) {
-        const to = { h: "/", t: "/tehtavat", k: "/kohteet", m: "/markkinointi", a: "/toiminta", l: "/liidit", p: "/puhelut", e: "/henkilot", s: "/myynti" }[k];
+        const to = { h: "/", t: "/tehtavat", k: "/kohteet", m: "/markkinointi", a: "/toiminta", l: "/liidit", p: "/puhelut", e: "/henkilot", s: "/myynti", r: "/raportit" }[k];
         if (to) navigate(to);
         gPressed.current = 0;
       }
@@ -96,6 +98,7 @@ export function App() {
   else if (path === "/markkinointi" || (m = match("/markkinointi/:tab", path))) content = <MarketingView tab={m?.tab ?? ""} />;
   else if (path === "/myynti" || (m = match("/myynti/:tab", path))) content = <SalesView tab={m?.tab ?? ""} />;
   else if (path.startsWith("/kauppakirjat")) content = <ContractsRoutes path={path} />;
+  else if (path === "/raportit" || path.startsWith("/raportit/")) content = <ReportsRoutes path={path} />;
   else if (path === "/toiminta") content = <ActivityView />;
   else if (path === "/tiimi") content = <TeamView />;
   else if (path === "/liidit") content = <LeadsView onNew={() => setNewLead({})} />;
