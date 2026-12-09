@@ -2,7 +2,7 @@
 // Pääsy palvelutilillä (service account): ylläpitäjä tallentaa avaimen Workerin Secretiksi
 // GOOGLE_SERVICE_ACCOUNT_JSON ja jakaa kohteiden Drive-kansion palvelutilin sähköpostille (Lukija).
 // Vain lukuoikeus (drive.readonly). Tiedostolista tallennetaan välimuistiin drive_files-tauluun.
-import { DOCS_FOLDER, type DriveFile } from "../shared/sales";
+import { DOCS_FOLDER, pickPropertyFolder, type DriveFile, type DriveFolderNode } from "../shared/sales";
 
 export type DriveEnv = { DB: D1Database; GOOGLE_SERVICE_ACCOUNT_JSON?: string };
 
@@ -106,6 +106,87 @@ export async function listFolder(env: DriveEnv, folderId: string): Promise<Drive
     } while (pageToken && out.length < 600);
   }
   return out;
+}
+
+// ---------------------------------------------------------------------------
+// Pääkansio: kohteiden kansiot haetaan osoitteella, kuten sivuston WP-lisäosa tekee
+// ---------------------------------------------------------------------------
+
+const ROOT_KEY = "drive.root_folder";
+const TREE_KEY = "drive.root_tree";
+const TREE_TTL = 30 * 60_000;
+
+export async function getRootFolder(db: D1Database): Promise<string | null> {
+  const r = await db.prepare("SELECT value FROM integration_state WHERE key = ?").bind(ROOT_KEY).first<{ value: string }>();
+  return r?.value || null;
+}
+
+export async function setRootFolder(db: D1Database, folderId: string | null) {
+  const now = new Date().toISOString();
+  await db.prepare("DELETE FROM integration_state WHERE key = ?").bind(TREE_KEY).run();
+  if (!folderId) { await db.prepare("DELETE FROM integration_state WHERE key = ?").bind(ROOT_KEY).run(); return; }
+  await db.prepare("INSERT INTO integration_state (key, value, updated_at) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at")
+    .bind(ROOT_KEY, folderId, now).run();
+}
+
+/** Alikansiot useammalle kansiolle kerralla (yksi Drive-kysely 30 kansiota kohden). */
+async function childFolders(token: string, parents: string[]): Promise<{ id: string; name: string; parent: string }[]> {
+  const out: { id: string; name: string; parent: string }[] = [];
+  for (let i = 0; i < parents.length; i += 30) {
+    const chunk = parents.slice(i, i + 30);
+    let pageToken: string | undefined;
+    do {
+      const data = await gget<{ files: (GFile & { parents?: string[] })[]; nextPageToken?: string }>(token, "files", {
+        q: `mimeType = '${FOLDER}' and trashed = false and (${chunk.map((p) => `'${p}' in parents`).join(" or ")})`,
+        fields: "nextPageToken, files(id, name, parents)",
+        pageSize: "1000",
+        includeItemsFromAllDrives: "true",
+        ...(pageToken ? { pageToken } : {}),
+      });
+      for (const f of data.files ?? []) {
+        const parent = (f.parents ?? []).find((p) => chunk.includes(p)) ?? chunk[0];
+        out.push({ id: f.id, name: f.name, parent });
+      }
+      pageToken = data.nextPageToken;
+    } while (pageToken);
+  }
+  return out;
+}
+
+/** Pääkansion kaksi ylintä kansiotasoa (taloyhtiöt ja asunnot) välimuistissa 30 min (fresh: 2 min). */
+export async function rootTree(env: DriveEnv, rootId: string, fresh = false): Promise<DriveFolderNode[]> {
+  const db = env.DB;
+  {
+    const c = await db.prepare("SELECT value, updated_at FROM integration_state WHERE key = ?").bind(TREE_KEY).first<{ value: string; updated_at: string }>();
+    if (c && Date.now() - Date.parse(c.updated_at) < (fresh ? 2 * 60_000 : TREE_TTL)) {
+      try {
+        const v = JSON.parse(c.value) as { root: string; folders: DriveFolderNode[] };
+        if (v.root === rootId) return v.folders;
+      } catch { /* haetaan uudelleen */ }
+    }
+  }
+  const sa = serviceAccount(env);
+  if (!sa) throw new Error("Google-pääsyä ei ole asetettu");
+  const token = await accessToken(sa);
+  await gget<GFile>(token, `files/${encodeURIComponent(rootId)}`, { fields: "id, name" }); // selkeä virhe, jos pääkansiota ei ole jaettu
+  const l1 = await childFolders(token, [rootId]);
+  const l2 = await childFolders(token, l1.map((f) => f.id));
+  const folders: DriveFolderNode[] = [
+    ...l1.map((f) => ({ ...f, level: 1 as const })),
+    ...l2.map((f) => ({ ...f, level: 2 as const })),
+  ];
+  await db.prepare("INSERT INTO integration_state (key, value, updated_at) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at")
+    .bind(TREE_KEY, JSON.stringify({ root: rootId, folders }), new Date().toISOString()).run();
+  return folders;
+}
+
+/** Etsi kohteen kansio pääkansiosta osoitteella. Palauttaa kansion tai null. */
+export async function findPropertyFolder(env: DriveEnv, address: string): Promise<DriveFolderNode | null> {
+  const root = await getRootFolder(env.DB);
+  if (!root || !address.trim()) return null;
+  let found = pickPropertyFolder(await rootTree(env, root), address);
+  if (!found) found = pickPropertyFolder(await rootTree(env, root, true), address); // uusi kansio, välimuisti vanha
+  return found;
 }
 
 /** Päivitä kohteen tiedostolista välimuistiin. Palauttaa virheen tekstinä, ei heitä. */

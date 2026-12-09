@@ -316,7 +316,7 @@ function DealsTab() {
 // ---------------------------------------------------------------------------
 
 type Overview = {
-  configured: boolean; service_email: string | null;
+  configured: boolean; service_email: string | null; root_url: string | null;
   properties: { id: number; title: string; status: string; has_folder: boolean; synced_at: string | null; error: string | null; images: number; documents: number; missing: string[]; old: string[] }[];
 };
 
@@ -328,8 +328,11 @@ function DocumentsTab() {
   const syncAll = async () => {
     setBusy(true);
     try {
-      const r = await api.post<{ synced: number; errors: string[] }>("/sales/drive/sync-all", {});
-      toast(r.errors.length ? `Päivitetty ${r.synced}. Virhe: ${r.errors[0]}` : `Päivitetty ${r.synced} kohdetta`);
+      const r = await api.post<{ synced: number; found: number; not_found: number; errors: string[] }>("/sales/drive/sync-all", {});
+      const parts = [`Päivitetty ${r.synced} kohdetta`];
+      if (r.found) parts.push(`${r.found} kansiota löytyi osoitteella`);
+      if (r.not_found) parts.push(`${r.not_found} kohteelle ei löytynyt kansiota`);
+      toast(r.errors.length ? `${parts.join(", ")}. Virhe: ${r.errors[0]}` : parts.join(", "));
       reload();
     } catch (e) { toast((e as Error).message); }
     finally { setBusy(false); }
@@ -345,6 +348,7 @@ function DocumentsTab() {
           <button className="btn btn-small" onClick={syncAll} disabled={busy}>{busy ? "Haetaan…" : "Tarkista kaikki kohteet"}</button>
         </div>
       )}
+      {data.configured && <DriveRoot rootUrl={data.root_url} serviceEmail={data.service_email} canEdit={!!me?.is_admin || me?.role === "johto"} onSaved={reload} />}
       <Group title={`Aktiiviset kohteet (${data.properties.length}), joista ${withIssues.length} vaatii huomiota`}>
         <table className="sl-table">
           <thead><tr><th>Kohde</th><th className="hide-mobile">Kuvia</th><th>Puuttuu</th></tr></thead>
@@ -354,7 +358,7 @@ function DocumentsTab() {
                 <td><Link to={`/kohteet/${p.id}`} className="sl-link">{p.title}</Link><div className="muted small">{p.status}{p.synced_at ? ` · tarkistettu ${fmtDate(p.synced_at)}` : ""}</div></td>
                 <td className="hide-mobile">{p.has_folder ? p.images : "–"}</td>
                 <td>
-                  {!p.has_folder && <span className="sl-miss">Drive-kansion linkki puuttuu</span>}
+                  {!p.has_folder && !p.error && <span className="sl-miss">Drive-kansion linkki puuttuu</span>}
                   {p.error && <span className="sl-miss">{p.error}</span>}
                   {p.missing.length > 0 && <span>{p.missing.join(", ")}</span>}
                   {p.old.length > 0 && <span className="sl-miss"> Vanha: {p.old.join(", ")}</span>}
@@ -366,6 +370,40 @@ function DocumentsTab() {
         </table>
       </Group>
     </>
+  );
+}
+
+/** Kohteiden Drive-pääkansio: CRM etsii jokaisen kohteen kansion sen alta osoitteella, kuten sivusto. */
+function DriveRoot({ rootUrl, serviceEmail, canEdit, onSaved }: { rootUrl: string | null; serviceEmail: string | null; canEdit: boolean; onSaved: () => void }) {
+  const { toast } = useStore();
+  const [url, setUrl] = useState(rootUrl ?? "");
+  const [busy, setBusy] = useState(false);
+  const save = async () => {
+    setBusy(true);
+    try {
+      const r = await api.post<{ root_url: string | null; folders: number }>("/sales/drive/root", { url });
+      toast(r.root_url ? `Pääkansio toimii: ${r.folders} kansiota löytyi. Paina vielä Tarkista kaikki kohteet.` : "Pääkansio poistettu");
+      onSaved();
+    } catch (e) { toast((e as Error).message); }
+    finally { setBusy(false); }
+  };
+  return (
+    <section className="sl-box sl-pad-x">
+      <h3 className="section-title">Kohteiden pääkansio Drivessä</h3>
+      <p className="small">
+        CRM etsii jokaisen kohteen kansion pääkansiosta osoitteen perusteella samalla tavalla kuin sivusto: pääkansio › taloyhtiö tai asunto › kuvat ja asiakirjat.
+        Löydetty kansio liitetään kohteelle automaattisesti. Käytä samaa linkkiä kuin sivuston lisäosan asetuksissa (AK Unified › Drive-pääkansio).
+      </p>
+      {serviceEmail && <p className="small">Jaa pääkansio Drivessä osoitteelle <code>{serviceEmail}</code> oikeudella <b>Lukija</b>. Jako koskee kaikkia sen alla olevia kansioita.</p>}
+      {canEdit ? (
+        <div className="sl-toolbar">
+          <input type="url" placeholder="https://drive.google.com/drive/folders/…" value={url} onChange={(e) => setUrl(e.target.value)} style={{ flex: 1, minWidth: 0 }} />
+          <button className="btn btn-small btn-primary" onClick={save} disabled={busy}>{busy ? "Testataan…" : "Tallenna ja testaa"}</button>
+        </div>
+      ) : (
+        <p className="muted small">{rootUrl ? <a className="sl-link" href={rootUrl} target="_blank" rel="noreferrer">Avaa pääkansio</a> : "Pääkansiota ei ole asetettu. Pyydä johtoa tai ylläpitäjää asettamaan se."}</p>
+      )}
+    </section>
   );
 }
 
