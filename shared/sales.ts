@@ -200,32 +200,24 @@ export function cleanTags(v: unknown): string[] {
   return out.slice(0, 10);
 }
 
-/** Palkkio euroina: annettu summa tai prosentti velattomasta hinnasta. */
-export function dealCommission(d: Pick<Deal, "commission_eur" | "commission_pct" | "debt_free_price" | "price">): number | null {
-  if (d.commission_eur != null) return d.commission_eur;
-  const base = d.debt_free_price ?? d.price;
-  if (d.commission_pct != null && base != null) return Math.round(base * d.commission_pct) / 100;
-  return null;
-}
-
-export interface MonthRow { month: string; deals: number; volume: number; commission: number }
-export interface OwnerRow { owner_id: number | null; deals: number; volume: number; commission: number; avg_days: number | null }
+// Yritys myy omia kohteitaan, joten palkkioita ei ole. Tulos ja ennuste lasketaan myyntihinnoista (velaton hinta).
+export interface MonthRow { month: string; deals: number; volume: number }
+export interface OwnerRow { owner_id: number | null; deals: number; volume: number; avg_days: number | null }
 export interface ForecastRow {
   month: string;
   deals: number;
-  commission: number;      // täysi palkkio, jos kaikki toteutuvat
+  value: number;           // myyntihinnat yhteensä, jos kaikki toteutuvat
   weighted: number;        // todennäköisyydellä painotettu
-  items: { kind: "deal" | "property"; id: number; title: string; commission: number; probability: number; status: string }[];
+  items: { kind: "deal" | "property"; id: number; title: string; value: number; probability: number; status: string }[];
 }
 export interface SalesSummary {
   year: number;
-  default_commission_pct: number;
-  ytd: { deals: number; volume: number; commission: number; avg_days: number | null; avg_price_ratio: number | null };
-  prev_ytd: { deals: number; volume: number; commission: number };
+  ytd: { deals: number; volume: number; avg_days: number | null; avg_price_ratio: number | null };
+  prev_ytd: { deals: number; volume: number };
   months: MonthRow[];
   owners: OwnerRow[];
   forecast: ForecastRow[];
-  pipeline: { open_offers: number; open_offer_value: number; upcoming_showings: number; agreed: number; agreed_commission: number };
+  pipeline: { open_offers: number; open_offer_value: number; upcoming_showings: number; agreed: number; agreed_value: number };
   unrecorded: { property_id: number; title: string; reason: string; contract_id?: number | null }[];
 }
 
@@ -591,7 +583,6 @@ export const DEAL_IMPORT_FIELDS: { key: string; label: string; required?: boolea
   { key: "size_m2", label: "Pinta-ala m²", guesses: ["pinta-ala", "pinta ala", "m2", "m²", "koko", "size"] },
   { key: "debt_free_price", label: "Velaton hinta €", guesses: ["velaton hinta", "velaton", "hinta", "myyntihinta", "kauppahinta", "price"] },
   { key: "listing_price", label: "Pyyntihinta €", guesses: ["pyyntihinta", "pyyntö", "lähtöhinta"] },
-  { key: "commission_eur", label: "Palkkio €", guesses: ["palkkio", "provisio", "commission"] },
   { key: "buyer_name", label: "Ostajan nimi", guesses: ["ostaja", "ostajan nimi", "ostajat", "buyer"] },
   { key: "buyer_email", label: "Ostajan sähköposti", guesses: ["sähköposti", "sahkoposti", "email", "e-mail", "ostajan sähköposti"] },
   { key: "buyer_phone", label: "Ostajan puhelin", guesses: ["puhelin", "puh", "puhelinnumero", "phone", "ostajan puhelin"] },

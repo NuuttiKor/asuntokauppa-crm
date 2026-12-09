@@ -303,7 +303,7 @@ function guessMapping(headers: string[]): Record<string, number> {
   return out;
 }
 
-const TEMPLATE = "Kauppapäivä;Kohde;Osoite;Postinumero;Kaupunki;Kaupunginosa;Talotyyppi;Huoneita;Pinta-ala m²;Velaton hinta €;Pyyntihinta €;Palkkio €;Ostajan nimi;Ostajan sähköposti;Ostajan puhelin;Toinen ostaja;Ostaja 2 sähköposti;Ostaja 2 puhelin;Käyttötarkoitus;Markkinointilupa\r\n15.3.2025;Kaksio, Kallio;Fleminginkatu 5 A 3;00530;Helsinki;Kallio;kerrostalo;2;52,5;312000;319000;9000;Matti Meikäläinen;matti@example.com;040 123 4567;Maija Meikäläinen;maija@example.com;040 765 4321;Omaan käyttöön;kyllä\r\n";
+const TEMPLATE = "Kauppapäivä;Kohde;Osoite;Postinumero;Kaupunki;Kaupunginosa;Talotyyppi;Huoneita;Pinta-ala m²;Velaton hinta €;Pyyntihinta €;Ostajan nimi;Ostajan sähköposti;Ostajan puhelin;Toinen ostaja;Ostaja 2 sähköposti;Ostaja 2 puhelin;Käyttötarkoitus;Markkinointilupa\r\n15.3.2025;Kaksio, Kallio;Fleminginkatu 5 A 3;00530;Helsinki;Kallio;kerrostalo;2;52,5;312000;319000;Matti Meikäläinen;matti@example.com;040 123 4567;Maija Meikäläinen;maija@example.com;040 765 4321;Omaan käyttöön;kyllä\r\n";
 
 type ImportResult = { created: number; skipped: number; linked: number; buyers_created: number; errors: { row: number; error: string }[]; matches?: ImportMatch[] };
 

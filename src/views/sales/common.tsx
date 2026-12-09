@@ -8,7 +8,7 @@ import { bumpLeads } from "../../leadsStore";
 import { fmtPhone } from "../leads/common";
 import {
   DEAL_STATUSES, DEAL_STATUS_HINTS, DEAL_STATUS_LABELS, INTERESTS, INTEREST_LABELS, OFFER_STATUSES, OFFER_STATUS_LABELS,
-  DEAL_TAG_PRESETS, PROPERTY_TYPE_OPTIONS, SHOWING_KINDS, SHOWING_KIND_LABELS, SHOWING_STATUS_LABELS, dealCommission,
+  DEAL_TAG_PRESETS, PROPERTY_TYPE_OPTIONS, SHOWING_KINDS, SHOWING_KIND_LABELS, SHOWING_STATUS_LABELS,
   type Attendee, type Deal, type DealBuyer, type DealStatus, type Interest, type Offer, type OfferStatus, type Showing, type ShowingKind,
 } from "../../../shared/sales";
 import "./sales.css";
@@ -438,9 +438,6 @@ export function DealModal({ deal, defaults, onClose, onSaved }: {
     closing_date: init.closing_date ?? (!init.id && (init.status === "toteutunut" || !init.status) ? todayIso() : ""),
     expected_date: init.expected_date ?? "",
     probability: String(init.probability ?? 50),
-    commission_mode: init.commission_eur != null ? "eur" : "pct",
-    commission_eur: init.commission_eur == null ? "" : String(init.commission_eur),
-    commission_pct: init.commission_pct == null ? "" : String(init.commission_pct).replace(".", ","),
     owner_id: String(init.owner_id ?? me?.id ?? ""),
     contract_id: init.contract_id ? String(init.contract_id) : "",
     lead_id: init.lead_id ?? null,
@@ -453,14 +450,12 @@ export function DealModal({ deal, defaults, onClose, onSaved }: {
     init.buyers?.length ? init.buyers.map(toDraft)
       : init.buyer_contact_id ? [{ id: init.buyer_contact_id, name: init.buyer_name ?? "", email: "", phone: "", marketing_ok: false }] : []);
   const [tags, setTags] = useState<string[]>(init.tags ?? []);
-  const [defPct, setDefPct] = useState<number | null>(null);
   const [contracts, setContracts] = useState<ContractRow[]>([]);
   const [saving, setSaving] = useState(false);
   const [buyerNames, setBuyerNames] = useState<string[]>([]);
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
 
   useEffect(() => {
-    api.get<{ default_commission_pct: number }>("/sales/settings").then((s) => setDefPct(s.default_commission_pct)).catch(() => {});
     api.get<ContractRow[]>("/contracts").then(setContracts).catch(() => {});
   }, []);
 
@@ -490,9 +485,6 @@ export function DealModal({ deal, defaults, onClose, onSaved }: {
     } catch (x) { err(x); }
   };
 
-  const base = parseEur(f.debt_free_price) ?? parseEur(f.price);
-  const pct = f.commission_pct ? Number(f.commission_pct.replace(",", ".")) : defPct;
-  const commission = f.commission_mode === "eur" ? parseEur(f.commission_eur) : base && pct ? Math.round(base * pct) / 100 : null;
   const open = f.status === "ennuste" || f.status === "sovittu";
   const propContracts = contracts.filter((k) => !f.property_id || k.property_id === Number(f.property_id));
 
@@ -505,8 +497,6 @@ export function DealModal({ deal, defaults, onClose, onSaved }: {
       listed_date: f.listed_date || null, closing_date: f.closing_date || null, expected_date: f.expected_date || null,
       probability: Number(f.probability) || 0, owner_id: f.owner_id ? Number(f.owner_id) : null,
       contract_id: f.contract_id ? Number(f.contract_id) : null, notes: f.notes,
-      commission_eur: f.commission_mode === "eur" ? parseEur(f.commission_eur) : null,
-      commission_pct: f.commission_mode === "pct" ? (f.commission_pct ? Number(f.commission_pct.replace(",", ".")) : defPct) : null,
     };
     if (!f.property_id) {
       if (!f.title.trim() && !f.address.trim()) { setSaving(false); return err(new Error("Anna kohteen nimi tai osoite")); }
@@ -592,16 +582,6 @@ export function DealModal({ deal, defaults, onClose, onSaved }: {
               <input type="range" min={0} max={100} step={5} value={f.probability} onChange={set("probability")} />
             </Field>
           )}
-          <Field label="Palkkio">
-            <div className="sl-inline">
-              <select value={f.commission_mode} onChange={set("commission_mode")} aria-label="Palkkion tyyppi">
-                <option value="pct">%</option><option value="eur">€</option>
-              </select>
-              {f.commission_mode === "pct"
-                ? <input inputMode="decimal" value={f.commission_pct} onChange={set("commission_pct")} placeholder={defPct ? String(defPct).replace(".", ",") : "3"} />
-                : <input inputMode="numeric" value={f.commission_eur} onChange={set("commission_eur")} placeholder="esim. 7 500" />}
-            </div>
-          </Field>
           <Field label="Myyjä (tiimistä)">
             <select value={f.owner_id} onChange={set("owner_id")}>
               <option value="">–</option>
@@ -610,8 +590,9 @@ export function DealModal({ deal, defaults, onClose, onSaved }: {
           </Field>
           <Field label="Muistiinpanot" wide><textarea rows={2} value={f.notes} onChange={set("notes")} /></Field>
         </div>
-        <p className="sl-note">Palkkio {commission != null && !Number.isNaN(commission) ? fmtEur(commission) : "–"} (alv 0 %)
-          {f.listed_date && (f.closing_date || f.expected_date) ? ` · myyntiaika ${Math.max(0, Math.round((Date.parse(f.closing_date || f.expected_date) - Date.parse(f.listed_date)) / 86400000))} pv` : ""}</p>
+        {f.listed_date && (f.closing_date || f.expected_date) && (
+          <p className="sl-note">Myyntiaika {Math.max(0, Math.round((Date.parse(f.closing_date || f.expected_date) - Date.parse(f.listed_date)) / 86400000))} pv</p>
+        )}
         <div className="modal-foot">
           {deal ? <button type="button" className="btn" onClick={remove}>Poista</button> : <span />}
           <button className="btn btn-primary" disabled={saving}>{deal ? "Tallenna" : "Kirjaa kauppa"}</button>
@@ -644,7 +625,6 @@ export function OfferRow({ o, onOpen, showProperty }: { o: Offer; onOpen: () => 
 
 export function DealRow({ d, onOpen, showProperty = true }: { d: Deal; onOpen: () => void; showProperty?: boolean }) {
   const { userName } = useStore();
-  const c = dealCommission(d);
   return (
     <button className="sl-row" onClick={onOpen}>
       <div className="sl-row-main">
@@ -656,7 +636,7 @@ export function DealRow({ d, onOpen, showProperty = true }: { d: Deal; onOpen: (
         <TagList tags={d.tags ?? []} />
         <span className="muted small">
           {d.status === "toteutunut" ? (d.closing_date ? fmtDate(d.closing_date) : "kauppapäivä puuttuu") : d.expected_date ? `arvio ${fmtDate(d.expected_date)} · ${d.probability} %` : `${d.probability} %`}
-          {c != null ? ` · palkkio ${fmtEur(c)}` : ""}{d.days_on_market != null && d.status === "toteutunut" ? ` · ${d.days_on_market} pv` : ""}
+          {d.days_on_market != null && d.status === "toteutunut" ? ` · ${d.days_on_market} pv` : ""}
           {d.owner_id ? ` · ${userName(d.owner_id)}` : ""}
         </span>
       </div>

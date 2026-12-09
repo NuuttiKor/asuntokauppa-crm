@@ -129,7 +129,7 @@ export function PropertySales({ propertyId }: { propertyId: number }) {
         {(deals.data ?? []).length ? (
           <div className="sl-rows">{deals.data!.map((d) => <DealRow key={d.id} d={d} showProperty={false} onOpen={() => setDeal(d)} />)}</div>
         ) : (
-          <div className="muted small">Kauppaa ei ole kirjattu. Kun tarjous hyväksytään, kauppa kirjataan sovituksi automaattisesti. Toteutuneen kaupan hinta, kauppapäivä ja palkkio näkyvät johdon tuloksessa.</div>
+          <div className="muted small">Kauppaa ei ole kirjattu. Kun tarjous hyväksytään, kauppa kirjataan sovituksi automaattisesti. Toteutuneen kaupan hinta ja kauppapäivä näkyvät johdon tuloksessa.</div>
         )}
       </section>
 
