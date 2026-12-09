@@ -305,7 +305,7 @@ function guessMapping(headers: string[]): Record<string, number> {
 
 const TEMPLATE = "Kauppapäivä;Kohde;Osoite;Postinumero;Kaupunki;Kaupunginosa;Talotyyppi;Huoneita;Pinta-ala m²;Velaton hinta €;Kauppahinta €;Pyyntihinta €;Ostajan nimi;Ostajan sähköposti;Ostajan puhelin;Toinen ostaja;Ostaja 2 sähköposti;Ostaja 2 puhelin;Käyttötarkoitus;Markkinointilupa\r\n15.3.2025;Kaksio, Kallio;Fleminginkatu 5 A 3;00530;Helsinki;Kallio;kerrostalo;2;52,5;312000;268500;319000;Matti Meikäläinen;matti@example.com;040 123 4567;Maija Meikäläinen;maija@example.com;040 765 4321;Omaan käyttöön;kyllä\r\n";
 
-type ImportResult = { created: number; skipped: number; linked: number; buyers_created: number; errors: { row: number; error: string }[]; matches?: ImportMatch[] };
+type ImportResult = { created: number; skipped: number; updated?: number; linked: number; buyers_created: number; errors: { row: number; error: string }[]; matches?: ImportMatch[] };
 
 const STATUS_FI: Record<string, string> = { myyty: "myyty", arkisto: "arkistossa", varattu: "varattu" };
 
@@ -336,7 +336,7 @@ function ImportModal({ onClose, onDone }: { onClose: () => void; onDone: () => v
         setPick(Object.fromEntries((r.matches ?? []).map((m) => [m.row, m.property_id ? String(m.property_id) : "none"])));
       }
       else {
-        toast(`Tuotu ${r.created} kauppaa${r.skipped ? `, ${r.skipped} oli jo CRM:ssä` : ""}`);
+        toast(`Tuotu ${r.created} kauppaa${r.updated ? `, ${r.updated} vanhaan kauppaan lisätty puuttuvat tiedot` : ""}${r.skipped ? `, ${r.skipped} oli jo CRM:ssä` : ""}`);
         onDone();
         if (!r.errors.length) onClose(); else setCheck(r);
       }
@@ -384,7 +384,7 @@ function ImportModal({ onClose, onDone }: { onClose: () => void; onDone: () => v
             </div>
             {check && (
               <div className={`sl-note ${check.errors.length ? "sl-note-warn" : ""}`}>
-                {check.created} kauppaa voidaan tuoda{check.skipped ? `, ${check.skipped} on jo CRM:ssä (ohitetaan)` : ""}.
+                {check.created} kauppaa voidaan tuoda{check.updated ? `, ${check.updated} on jo CRM:ssä ja niihin lisätään puuttuvat tiedot (esim. hinnat)` : ""}{check.skipped ? `, ${check.skipped} on jo CRM:ssä (ohitetaan)` : ""}.
                 {noDates > 0 && <> {noDates} riviltä puuttuu kauppapäivä, ne tuodaan merkinnällä "päivä puuttuu".</>}
                 {check.errors.length > 0 && <> {check.errors.length} riviä ei kelpaa: {check.errors.slice(0, 5).map((e) => `rivi ${e.row}: ${e.error}`).join("; ")}{check.errors.length > 5 ? " …" : ""}</>}
               </div>
