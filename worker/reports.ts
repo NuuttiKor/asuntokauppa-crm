@@ -610,10 +610,10 @@ reports.get("/overview", async (c) => {
   // ---- Datan laatu ----
   const quality: QualityIssue[] = [];
   const q = (key: string, count: number, text: string, to?: string) => { if (count > 0) quality.push({ key, count, text, to }); };
-  q("no_property", allCur.filter((l) => l.intent !== "kiinnostus").filter((l) => !l.property_id).length, "liidillä ei ole kohdetta, joten ne eivät näy kohteiden raporteissa", "/liidit");
-  q("no_owner", openLeads.filter((l) => !l.owner_id).length, "avoimella liidillä ei ole vastuuhenkilöä", "/liidit");
-  q("no_lost_reason", leads.filter((l) => l.stage === "menetetty" && inCur(l.closed_at) && !(l.lost_reason ?? "").trim()).length, "menetetyltä liidiltä puuttuu syy", "/liidit");
-  q("calls_open", calls.filter((r) => r.status === "uusi" && r.created_at < new Date(Date.now() - DAY).toISOString()).length, "puhelinklikkausta odottaa käsittelyä yli vuorokauden", "/puhelut");
+  q("no_property", allCur.filter((l) => l.intent !== "kiinnostus").filter((l) => !l.property_id).length, "liidillä ei ole kohdetta, joten ne eivät näy kohteiden raporteissa", "/asiakkaat/putki");
+  q("no_owner", openLeads.filter((l) => !l.owner_id).length, "avoimella liidillä ei ole vastuuhenkilöä", "/asiakkaat/putki");
+  q("no_lost_reason", leads.filter((l) => l.stage === "menetetty" && inCur(l.closed_at) && !(l.lost_reason ?? "").trim()).length, "menetetyltä liidiltä puuttuu syy", "/asiakkaat/putki");
+  q("calls_open", calls.filter((r) => r.status === "uusi" && r.created_at < new Date(Date.now() - DAY).toISOString()).length, "puhelinklikkausta odottaa käsittelyä yli vuorokauden", "/asiakkaat/puhelut");
   q("unknown_channel", curLeads.filter((l) => ["suora", "kasin"].includes(channelsOf.get(l.id)!.channel)).length, "liidin lähdekanava on tuntematon (ei kampanjatunnistetta)");
   q("no_site_ref", propTitles.filter((r) => r.status === "markkinoinnissa" && !r.site_ref).length, "markkinoitavalta kohteelta puuttuu sivustotunniste, joten katselut ja liidit eivät kohdistu siihen", "/raportit/kohteet");
 
@@ -672,8 +672,8 @@ reports.get("/overview", async (c) => {
     const ph = hours.indexOf(Math.max(...hours));
     insights.push({ level: "info", text: `Yhteydenottoja tulee eniten ${WEEKDAYS_FI[peak.wd]} ja kello ${ph}–${ph + 1}. Varmista, että joku vastaa silloin puhelimeen.` });
   }
-  if (kpis.stale_leads.value) insights.push({ level: "warn", text: `${kpis.stale_leads.value} avointa liidiä ei ole päivitetty viikkoon.`, to: "/liidit" });
-  if (kpis.new_calls.value) insights.push({ level: "warn", text: `${kpis.new_calls.value} puhelinklikkausta odottaa käsittelyä.`, to: "/puhelut" });
+  if (kpis.stale_leads.value) insights.push({ level: "warn", text: `${kpis.stale_leads.value} avointa liidiä ei ole päivitetty viikkoon.`, to: "/asiakkaat/putki" });
+  if (kpis.new_calls.value) insights.push({ level: "warn", text: `${kpis.new_calls.value} puhelinklikkausta odottaa käsittelyä.`, to: "/asiakkaat/puhelut" });
   if (kpis.response_hours.value != null && kpis.response_hours.value > 24) {
     insights.push({ level: "warn", text: `Sivustolta tulleisiin liideihin reagoitiin keskimäärin ${Math.round(kpis.response_hours.value)} tunnissa. Tavoite on alle 2 tuntia.` });
   } else if (kpis.response_hours.value != null && kpis.response_hours.value <= 2) {

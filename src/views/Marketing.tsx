@@ -20,7 +20,6 @@ import {
 
 const TABS = [
   { key: "", label: "Tilannekuva" },
-  { key: "kanavat", label: "Kanavat" },
   { key: "sahkoposti", label: "Sähköpostilista" },
   { key: "kalenteri", label: "Kalenteri" },
   { key: "mainonta", label: "Mainonta ja haku" },
@@ -29,6 +28,7 @@ const TABS = [
 export function MarketingView({ tab }: { tab: string }) {
   const { navigate } = useRouter();
   const current = TABS.find((t) => t.key === tab) ?? TABS[0];
+  const board = tab === "kanavat" ? "kanavat" : "kohteet";
   return (
     <>
       <header className="page-head">
@@ -40,8 +40,15 @@ export function MarketingView({ tab }: { tab: string }) {
           ))}
         </div>
       </header>
-      {current.key === "" && <BoardTab />}
-      {current.key === "kanavat" && <ChannelsTab />}
+      {current.key === "" && (
+        <>
+          <div className="rp-subtabs" role="tablist">
+            <button role="tab" aria-selected={board === "kohteet"} className={`rp-subtab ${board === "kohteet" ? "on" : ""}`} onClick={() => navigate("/markkinointi")}>Kohteittain</button>
+            <button role="tab" aria-selected={board === "kanavat"} className={`rp-subtab ${board === "kanavat" ? "on" : ""}`} onClick={() => navigate("/markkinointi/kanavat")}>Kanavataulukko</button>
+          </div>
+          {board === "kohteet" ? <BoardTab /> : <ChannelsTab />}
+        </>
+      )}
       {current.key === "sahkoposti" && <EmailTab />}
       {current.key === "kalenteri" && <CalendarTab />}
       {current.key === "mainonta" && <AdsTab />}

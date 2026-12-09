@@ -342,8 +342,8 @@ function GroupCard({ g, onChange, defaultOpen, limit }: { g: PropertySuggestionG
 }
 
 /** Etusivun muistutukset: omat tarjottavat kohteet ja liidit, joihin ei ole oltu yhteydessä. */
-export function SalesReminders() {
-  const { data, reload } = useApiData<RemindersData>("/sales/suggestions/reminders?scope=me");
+export function SalesReminders({ scope = "me" }: { scope?: "me" | "all" }) {
+  const { data, reload } = useApiData<RemindersData>(`/sales/suggestions/reminders?scope=${scope}`);
   if (!data) return null;
   const { groups, followups, counts } = data;
   if (!counts.suggestions && !counts.followups) return null;
@@ -351,20 +351,20 @@ export function SalesReminders() {
     <section className="sg-home">
       <div className="section-head">
         <h3 className="section-title">Muistutukset ({counts.suggestions + counts.followups})</h3>
-        <Link to="/myynti/muistutukset" className="prop-link">Kaikki muistutukset →</Link>
+        <Link to="/tanaan/muistutukset" className="prop-link">Kaikki muistutukset →</Link>
       </div>
       {groups.length > 0 && (
         <div className="sg-block">
           <div className="sl-subhead">Tarjoa uusia kohteita aiemmille ostajille ja hakijoille</div>
           {groups.slice(0, 3).map((g, i) => <GroupCard key={g.property_id} g={g} onChange={reload} defaultOpen={i === 0} limit={4} />)}
-          {groups.length > 3 && <Link to="/myynti/muistutukset" className="sl-link small">+ {groups.length - 3} muuta kohdetta</Link>}
+          {groups.length > 3 && <Link to="/tanaan/muistutukset" className="sl-link small">+ {groups.length - 3} muuta kohdetta</Link>}
         </div>
       )}
       {followups.length > 0 && (
         <div className="sg-block">
           <div className="sl-subhead">Ota yhteyttä ({counts.followups})</div>
           <ul className="sg-list sg-boxed">{followups.slice(0, 5).map((f) => <FollowupItem key={f.lead_id} f={f} onChange={reload} />)}</ul>
-          {followups.length > 5 && <Link to="/myynti/muistutukset" className="sl-link small">+ {followups.length - 5} muuta</Link>}
+          {followups.length > 5 && <Link to="/tanaan/muistutukset" className="sl-link small">+ {followups.length - 5} muuta</Link>}
         </div>
       )}
     </section>

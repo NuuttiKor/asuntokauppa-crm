@@ -1,36 +1,21 @@
-// Myynti-sivu: tulos ja ennuste, näytöt, tarjoukset, kaupat ja kohteiden asiakirjat.
+// Myynnin näkymät: tulos ja ennuste ja kaupat (Raportit › Myynti), näytöt ja tarjoukset (Tänään),
+// Drive-asetukset (Asetukset › Google Drive).
 import { useState } from "react";
 import { api } from "../../api";
 import { useStore } from "../../store";
-import { Link, useRouter } from "../../router";
+import { Link } from "../../router";
 import { Icon } from "../../components/icons";
 import { EmptyState, fmtDate, fmtEur } from "../../components/ui";
 import { useApiData } from "../../leadsStore";
-import { AlertsTab } from "../alerts";
 import { DEAL_STATUSES, DEAL_STATUS_LABELS, type Deal, type DealStatus, type Offer, type SalesSummary, type Showing } from "../../../shared/sales";
 import { DealModal, DealRow, OfferModal, OfferRow, ShowingModal, todayIso } from "./common";
 import { ShowingCard } from "./PropertySales";
-import { BuyersTab } from "./Buyers";
-import { RemindersTab } from "./Suggestions";
-import { CallListsTab } from "./CallLists";
 
 export { PropertySales } from "./PropertySales";
 export { PropertyDrive } from "./PropertyDrive";
 export { SalesReminders } from "./Suggestions";
 export { CallListsHome, PropertyCallList } from "./CallLists";
 export { BuyerProfileBox, MatchingProperties, PersonSales } from "./PersonSales";
-
-const TABS = [
-  { key: "", label: "Tulos ja ennuste" },
-  { key: "muistutukset", label: "Muistutukset" },
-  { key: "soittolista", label: "Soittolista" },
-  { key: "naytot", label: "Näytöt" },
-  { key: "tarjoukset", label: "Tarjoukset" },
-  { key: "kaupat", label: "Kaupat" },
-  { key: "ostajat", label: "Ostajat" },
-  { key: "hakuvahdit", label: "Hakuvahdit" },
-  { key: "asiakirjat", label: "Asiakirjat" },
-] as const;
 
 const MONTHS = ["tammi", "helmi", "maalis", "huhti", "touko", "kesä", "heinä", "elo", "syys", "loka", "marras", "joulu"];
 const SHORT = ["tammi", "helmi", "maalis", "huhti", "touko", "kesä", "heinä", "elo", "syys", "loka", "marras", "joulu"];
@@ -39,35 +24,6 @@ const monthLabel = (ym: string, short = false) => {
   return short ? SHORT[i] : `${MONTHS[i]}kuu ${ym.slice(0, 4)}`;
 };
 const pctChange = (a: number, b: number) => (b ? Math.round(((a - b) / b) * 100) : null);
-
-export function SalesView({ tab }: { tab: string }) {
-  const { navigate } = useRouter();
-  const current = TABS.find((t) => t.key === tab) ?? TABS[0];
-  return (
-    <>
-      <header className="page-head">
-        <h1>Myynti</h1>
-        <div className="tabs tabs-scroll">
-          {TABS.map((t) => (
-            <button key={t.key} className={`tab ${current.key === t.key ? "tab-active" : ""}`}
-              onClick={() => navigate(t.key ? `/myynti/${t.key}` : "/myynti")}>{t.label}</button>
-          ))}
-        </div>
-      </header>
-      <div className="sl-page">
-        {current.key === "" && <ResultTab />}
-        {current.key === "muistutukset" && <RemindersTab />}
-        {current.key === "soittolista" && <CallListsTab />}
-        {current.key === "naytot" && <ShowingsTab />}
-        {current.key === "tarjoukset" && <OffersTab />}
-        {current.key === "kaupat" && <DealsTab />}
-        {current.key === "ostajat" && <BuyersTab />}
-        {current.key === "hakuvahdit" && <AlertsTab />}
-        {current.key === "asiakirjat" && <DocumentsTab />}
-      </div>
-    </>
-  );
-}
 
 // ---------------------------------------------------------------------------
 // Tulos ja ennuste
@@ -83,7 +39,7 @@ function Kpi({ value, label, delta }: { value: string; label: string; delta?: nu
   );
 }
 
-function ResultTab() {
+export function ResultTab() {
   const { userName, me, toast } = useStore();
   const thisYear = new Date().getFullYear();
   const [year, setYear] = useState(thisYear);
@@ -178,7 +134,7 @@ function ResultTab() {
             <ul className="sl-fc-items">
               {data.forecast.find((f) => f.month === openMonth)!.items.map((it) => (
                 <li key={`${it.kind}${it.id}`}>
-                  <Link to={it.kind === "property" ? `/kohteet/${it.id}` : "/myynti/kaupat"} className="sl-link">{it.title}</Link>
+                  <Link to={it.kind === "property" ? `/kohteet/${it.id}` : "/raportit/kaupat"} className="sl-link">{it.title}</Link>
                   <span className="muted small">{it.kind === "property" ? `arvio (${it.status})` : DEAL_STATUS_LABELS[it.status as DealStatus]} · {it.probability} %</span>
                   <span className="sl-num">{fmtEur(it.commission)}</span>
                 </li>
@@ -224,7 +180,7 @@ function ResultTab() {
 // Näytöt
 // ---------------------------------------------------------------------------
 
-function ShowingsTab() {
+export function ShowingsTab() {
   const from = new Date(Date.now() - 30 * 86400000).toISOString().slice(0, 10);
   const { data, reload } = useApiData<Showing[]>(`/sales/showings?from=${from}&order=asc`);
   const [adding, setAdding] = useState(false);
@@ -258,7 +214,7 @@ function Group({ title, children }: { title: string; children: React.ReactNode }
 // Tarjoukset
 // ---------------------------------------------------------------------------
 
-function OffersTab() {
+export function OffersTab() {
   const { data, reload } = useApiData<Offer[]>("/sales/offers");
   const [offer, setOffer] = useState<Offer | "new" | null>(null);
   const [deal, setDeal] = useState<Deal | null>(null);
@@ -287,7 +243,7 @@ function OffersTab() {
 // Kaupat
 // ---------------------------------------------------------------------------
 
-function DealsTab() {
+export function DealsTab() {
   const [status, setStatus] = useState<DealStatus | "">("");
   const { data, reload } = useApiData<Deal[]>(`/sales/deals${status ? `?status=${status}` : ""}`);
   const [deal, setDeal] = useState<Deal | "new" | null>(null);
@@ -320,7 +276,7 @@ type Overview = {
   properties: { id: number; title: string; status: string; has_folder: boolean; synced_at: string | null; error: string | null; images: number; documents: number; missing: string[]; old: string[] }[];
 };
 
-function DocumentsTab() {
+export function DocumentsTab() {
   const { me, toast } = useStore();
   const { data, reload } = useApiData<Overview>("/sales/drive/overview");
   const [busy, setBusy] = useState(false);

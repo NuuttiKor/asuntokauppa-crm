@@ -9,6 +9,7 @@ export function PropertiesView({ onNew }: { onNew: () => void }) {
   const { properties, users } = useStore();
   const [status, setStatus] = useState<PropertyStatus | "kaikki">("kaikki");
   const [q, setQ] = useState("");
+  const [sort, setSort] = useState<"oletus" | "katsotuimmat">("oletus");
   const visible = useMemo(() => {
     let l = properties;
     if (status === "kaikki") l = l.filter((p) => p.status !== "arkisto");
@@ -17,8 +18,9 @@ export function PropertiesView({ onNew }: { onNew: () => void }) {
       const s = q.toLowerCase();
       l = l.filter((p) => [p.title, p.address, p.city].some((v) => v?.toLowerCase().includes(s)));
     }
+    if (sort === "katsotuimmat") l = [...l].sort((a, b) => (b.views_7d ?? 0) - (a.views_7d ?? 0));
     return l;
-  }, [properties, status, q]);
+  }, [properties, status, q, sort]);
   const count = (s: PropertyStatus) => properties.filter((p) => p.status === s).length;
 
   return (
@@ -33,6 +35,10 @@ export function PropertiesView({ onNew }: { onNew: () => void }) {
             </button>
           ))}
         </div>
+        <select className="chip-select" value={sort} onChange={(e) => setSort(e.target.value as "oletus" | "katsotuimmat")} aria-label="Järjestys">
+          <option value="oletus">Järjestys: uusimmat</option>
+          <option value="katsotuimmat">Katsotuimmat 7 pv</option>
+        </select>
         <input className="search hide-mobile" placeholder="Hae osoitteella…" value={q} onChange={(e) => setQ(e.target.value)} />
         <button className="btn btn-primary hide-mobile" onClick={onNew}><Icon name="plus" size={14} />Uusi kohde</button>
       </header>

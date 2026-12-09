@@ -10,7 +10,7 @@ import { bumpLeads, useApiData, type LeadItem, type TimelineEvent } from "../../
 import { LEAD_INTENTS, LEAD_INTENT_HELP, LEAD_INTENT_LABELS, LEAD_SOURCES, formLabel, LEAD_SOURCE_LABELS, LEAD_STAGES, LEAD_STAGE_LABELS, type LeadIntent, type LeadStage } from "../../../shared/leads";
 import { ContactActions, LIcon, ScoreCard, VisitorTimeline, fmtPhone, leadName } from "./common";
 import { changeStage } from "./LeadsView";
-import { BuyerProfileBox, MatchingProperties, PersonSales } from "../sales";
+import { PersonSales } from "../sales";
 import { OriginCard } from "../mdata/OriginCard";
 import { EmailWarning } from "./EmailQuality";
 
@@ -66,12 +66,13 @@ export function LeadDetail({ id }: { id: number }) {
   return (
     <div className="detail">
       <header className="detail-head">
-        <button className="icon-btn" onClick={() => (history.length > 1 ? history.back() : navigate("/liidit"))} aria-label="Takaisin">
+        <button className="icon-btn" onClick={() => (history.length > 1 ? history.back() : navigate("/asiakkaat/putki"))} aria-label="Takaisin">
           <Icon name="back" />
         </button>
-        <span className="muted">Liidit › L-{lead.id}</span>
+        <span className="muted">Asiakkaat › {lead.contact_id ? <Link to={`/henkilot/${lead.contact_id}`} className="feed-link">{leadName(lead)}</Link> : leadName(lead)} › kiinnostus L-{lead.id}</span>
         <span className="spacer" />
-        {lead.contact_id && <Link to={`/henkilot/${lead.contact_id}`} className="btn btn-small"><LIcon name="people" size={12} />Henkilön tiedot</Link>}
+        {lead.contact_id && <Link to={`/henkilot/${lead.contact_id}`} className="btn btn-small"><LIcon name="people" size={12} />Asiakkaan sivu</Link>}
+        <button className="btn btn-primary" onClick={() => window.dispatchEvent(new Event("kirjaa:avaa"))}><Icon name="plus" size={14} />Kirjaa</button>
       </header>
       <div className="detail-body">
         <div className="detail-titlebox">
@@ -94,8 +95,6 @@ export function LeadDetail({ id }: { id: number }) {
           </section>
           <ScoreCard score={lead.score} />
           <PersonSales leadId={lead.id} contactId={lead.contact_id} propertyId={lead.property_id} />
-          {lead.contact_id && <BuyerProfileBox contactId={lead.contact_id} />}
-          {lead.contact_id && <MatchingProperties contactId={lead.contact_id} />}
           <OriginCard leadId={lead.id} />
           <VisitorTimeline events={events} />
           <Timeline entityType="lead" entityId={lead.id} refreshKey={lead.updated_at} />

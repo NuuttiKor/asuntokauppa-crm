@@ -193,7 +193,7 @@ function List({ tab, rows, limit }: { tab: DrillTab; rows: ReturnType<typeof fil
       <ul className="sd-list">
         {list.map((c) => (
           <li key={c.id}>
-            <Link to={c.contact_id ? `/henkilot/${c.contact_id}` : "/puhelut"} className="sd-row">
+            <Link to={c.contact_id ? `/henkilot/${c.contact_id}` : "/asiakkaat/puhelut"} className="sd-row">
               <span className="sd-main">
                 <strong>{c.name ?? "Puhelinklikkaus"}</strong>
                 <span className="muted small">{fmtDateTime(c.created_at)}</span>

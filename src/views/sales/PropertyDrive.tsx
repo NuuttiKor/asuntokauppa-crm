@@ -50,9 +50,9 @@ export function PropertyDrive({ propertyId, driveUrl }: { propertyId: number; dr
 
       {!data.folder_id && !data.error && <p className="muted small">{data.root_set
         ? "Kohteen kansiota ei vielä löytynyt Driven pääkansiosta. Tarkista, että kansion nimessä on kohteen osoite, tai lisää linkki käsin (kohta Drive-kansio)."
-        : <>Lisää kohteelle Drive-kansion linkki (kohta Drive-kansio), tai aseta kohteiden pääkansio{me?.is_admin || me?.role === "johto" ? <> sivulla <Link to="/myynti/asiakirjat" className="sl-link">Myynti › Asiakirjat</Link></> : ""}, niin CRM löytää kansiot osoitteella.</>}</p>}
+        : <>Lisää kohteelle Drive-kansion linkki (kohta Drive-kansio), tai aseta kohteiden pääkansio{me?.is_admin || me?.role === "johto" ? <> sivulla <Link to="/asetukset/drive" className="sl-link">Asetukset › Google Drive</Link></> : ""}, niin CRM löytää kansiot osoitteella.</>}</p>}
       {data.folder_id && !data.configured && (
-        <p className="sl-note">Drive-yhteyttä ei ole vielä otettu käyttöön, joten tiedostoja ei voi näyttää täällä.{me?.is_admin ? <> Ohjeet: <Link to="/myynti/asiakirjat" className="sl-link">Myynti › Asiakirjat</Link>.</> : " Pyydä ylläpitäjää ottamaan se käyttöön."} Asiakirjat voi silti kuitata alla käsin.</p>
+        <p className="sl-note">Drive-yhteyttä ei ole vielä otettu käyttöön, joten tiedostoja ei voi näyttää täällä.{me?.is_admin ? <> Ohjeet: <Link to="/asetukset/drive" className="sl-link">Asetukset › Google Drive</Link>.</> : " Pyydä ylläpitäjää ottamaan se käyttöön."} Asiakirjat voi silti kuitata alla käsin.</p>
       )}
       {data.error && <p className="sl-note sl-note-warn">{data.error}{data.service_email && <> Jaa kansio osoitteelle <code>{data.service_email}</code> (Lukija).</>}</p>}
 

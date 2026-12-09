@@ -239,7 +239,7 @@ export async function buildMorning(db: D1Database, user: User, crmUrl: string, n
       badgeColor: l.reason === "hinnanlasku" ? "#fde2d6" : MINT,
       main: esc(l.title),
       sub: `${l.due} soitettavaa, tärkeimmät ensin`,
-      href: `${crmUrl}/myynti/soittolista`,
+      href: `${crmUrl}/tanaan/soittolistat`,
     })))));
     textBits.push(`${n} soitettavaa`);
   }
@@ -279,8 +279,8 @@ export async function buildMorning(db: D1Database, user: User, crmUrl: string, n
   }
 
   const teamBits: string[] = [];
-  if ((unassigned?.n ?? 0) > 0) teamBits.push(`<a href="${crmUrl}/liidit" style="color:${GREEN};">${unassigned!.n} avointa liidiä ilman vastuuhenkilöä</a>`);
-  if ((calls?.n ?? 0) > 0) teamBits.push(`<a href="${crmUrl}/puhelut" style="color:${GREEN};">${calls!.n} käsittelemätöntä soittoa</a>`);
+  if ((unassigned?.n ?? 0) > 0) teamBits.push(`<a href="${crmUrl}/asiakkaat/putki" style="color:${GREEN};">${unassigned!.n} avointa liidiä ilman vastuuhenkilöä</a>`);
+  if ((calls?.n ?? 0) > 0) teamBits.push(`<a href="${crmUrl}/asiakkaat/puhelut" style="color:${GREEN};">${calls!.n} käsittelemätöntä soittoa</a>`);
   if (teamBits.length) parts.push(section("Koko tiimi", `<p style="margin:0;font-size:14px;line-height:1.7;">${teamBits.join("<br>")}</p>`));
 
   const empty = parts.length === 0;
