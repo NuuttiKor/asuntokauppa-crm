@@ -8,6 +8,8 @@ import {
   COST_CATEGORIES, COST_CATEGORY_LABELS, LISTED_SOURCE_LABELS,
   type CostCategory, type PropertyFinance, type PropertyProfitDetail,
 } from "../../../shared/profit";
+import { SITE_EVENT_LABELS, type SiteEvent } from "../../../shared/siteHistory";
+import { PROPERTY_STATUS_LABELS } from "../../../shared/constants";
 import { eur, num } from "../reports/common";
 import "./profit.css";
 
@@ -107,6 +109,9 @@ export function PropertyProfitBox({ propertyId }: { propertyId: number }) {
       {t.listed_source === "arvio" && !editTime && (
         <p className="small pf-note">Myyntiin tulon päivä on arvio kohteen lisäyspäivästä. <button className="link-btn" onClick={() => setEditTime(true)}>Korjaa päivä</button>, jotta myyntiaika on oikein.</p>
       )}
+      {t.listed_source === "sivuhistoria_arvio" && !editTime && (
+        <p className="small pf-note">Sivusto tietää vain, että kohde oli sivuilla viimeistään {fmtDate(t.listed_on!)}. Jos tiedät oikean päivän, <button className="link-btn" onClick={() => setEditTime(true)}>korjaa se</button>.</p>
+      )}
       {editTime && (
         <div className="pf-fields">
           <FinField label="Myyntiin tulo" type="date" value={f?.listed_on ?? null} onSave={(v) => save({ listed_on: v })}
@@ -115,6 +120,8 @@ export function PropertyProfitBox({ propertyId }: { propertyId: number }) {
             onSave={(v) => save({ target_days: v })} hint={`Tyhjä = yleinen tavoite ${d.settings.warn_days} pv`} />
         </div>
       )}
+
+      <SiteHistory events={d.site_events ?? []} />
 
       {!d.can_see_money ? (
         <p className="muted small">Hankintahinta, kulut ja kate näkyvät johdolle.</p>
@@ -233,5 +240,38 @@ function MoneyPart({ d, save, reload, sold }: {
         </>
       )}
     </>
+  );
+}
+
+const fmtDateTime = (iso: string) =>
+  new Intl.DateTimeFormat("fi-FI", { timeZone: "Europe/Helsinki", day: "numeric", month: "numeric", year: "numeric", hour: "2-digit", minute: "2-digit" }).format(new Date(iso));
+
+function eventText(e: SiteEvent): string {
+  const st = (s: string | null) => (s ? PROPERTY_STATUS_LABELS[s as keyof typeof PROPERTY_STATUS_LABELS] ?? s : "?");
+  if (e.kind === "status") return `Tila sivustolla: ${st(e.status_from)} → ${st(e.status_to)}`;
+  if (e.kind === "reserved_paid") return `${SITE_EVENT_LABELS.reserved_paid}${e.ref ? ` (tilaus ${e.ref})` : ""}`;
+  return SITE_EVENT_LABELS[e.kind] ?? e.kind;
+}
+
+/** Sivuston julkaisu- ja tilahistoria (WordPress-lisäosa 4.48.0). */
+function SiteHistory({ events }: { events: SiteEvent[] }) {
+  const [open, setOpen] = useState(false);
+  if (!events.length) return null;
+  return (
+    <div className="pf-site-history">
+      <button className="link-btn small" onClick={() => setOpen((x) => !x)}>
+        {open ? "Piilota sivuston historia" : `Näytä sivuston historia (${events.length})`}
+      </button>
+      {open && (
+        <ul className="pf-site-events small">
+          {events.map((e, i) => (
+            <li key={i}>
+              <span className="pf-site-when">{e.precise ? fmtDateTime(e.at) : `viimeistään ${fmtDate(e.at)}`}</span>
+              <span>{eventText(e)}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   );
 }

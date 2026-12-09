@@ -9,6 +9,8 @@
 import { Hono } from "hono";
 import type { Context } from "hono";
 import type { User } from "../shared/constants";
+import { listedEstimate, statusChanges, type SiteEvent } from "../shared/siteHistory";
+import { loadSiteEvents } from "./siteHistory";
 import { MATCH_THRESHOLD, matchProperty, propertyRooms, type BuyerProfile, type MatchProperty } from "../shared/sales";
 import {
   COST_CATEGORIES, COST_CATEGORY_LABELS, DEFAULT_PROFIT_SETTINGS, DEMAND_DIMENSIONS, FINANCE_FIELDS, FINANCE_LABELS, PRICE_BANDS,
@@ -85,13 +87,14 @@ interface Computed {
   props: PropRow[];
   finance: Map<number, PropertyFinance>;
   deals: DealRow[];
+  siteEvents: Map<number, SiteEvent[]>;
 }
 
 async function compute(db: D1Database, settings: ProfitSettings, money: boolean, onlyId?: number): Promise<Computed> {
   const where = onlyId ? "WHERE id = ?" : "";
   const pWhere = onlyId ? "WHERE property_id = ?" : "";
   const b = onlyId ? [onlyId] : [];
-  const [props, fin, costs, spend, hist, listed, deals] = await Promise.all([
+  const [props, fin, costs, spend, hist, listed, deals, siteEvents] = await Promise.all([
     db.prepare(`SELECT ${PROP_COLS} FROM properties ${where}`).bind(...b).all<PropRow>(),
     db.prepare(`SELECT * FROM property_finance ${pWhere}`).bind(...b).all<PropertyFinance>(),
     db.prepare(`SELECT property_id, SUM(amount) AS s FROM property_costs ${pWhere} GROUP BY property_id`).bind(...b).all<{ property_id: number; s: number }>(),
@@ -107,6 +110,7 @@ async function compute(db: D1Database, settings: ProfitSettings, money: boolean,
          room_count, size_m2, address FROM deals WHERE status IN ('sovittu','toteutunut') ${onlyId ? "AND property_id = ?" : ""}
        ORDER BY COALESCE(closing_date, created_at) DESC`,
     ).bind(...b).all<DealRow>(),
+    loadSiteEvents(db, onlyId),
   ]);
   const finance = new Map(fin.results.map((f) => [f.property_id, f]));
   const costOf = new Map(costs.results.map((r) => [r.property_id, r.s]));
@@ -117,6 +121,12 @@ async function compute(db: D1Database, settings: ProfitSettings, money: boolean,
     const l = histOf.get(h.entity_id) ?? [];
     l.push({ at: h.created_at, to: h.t });
     histOf.set(h.entity_id, l);
+  }
+  // Sivuston tilamuutokset ja varausmaksut täydentävät CRM:n omaa tilahistoriaa
+  for (const [pid, ev] of siteEvents) {
+    const extra = statusChanges(ev);
+    if (!extra.length) continue;
+    histOf.set(pid, [...(histOf.get(pid) ?? []), ...extra].sort((a, b) => a.at.localeCompare(b.at)));
   }
   const dealOf = new Map<number, DealRow>();
   for (const d of deals.results) if (d.property_id && !dealOf.has(d.property_id)) dealOf.set(d.property_id, d);
@@ -131,9 +141,14 @@ async function compute(db: D1Database, settings: ProfitSettings, money: boolean,
     let listed_source: ListedSource | null = null;
     const siteListed = listedOf.get(p.id);
     const firstMarket = h.find((x) => x.to === "markkinoinnissa")?.at;
+    const site = listedEstimate(siteEvents.get(p.id) ?? []);
     if (f?.listed_on) { listed_on = f.listed_on; listed_source = "kasin"; }
     else if (deal?.listed_date) { listed_on = deal.listed_date; listed_source = "kauppa"; }
-    else if (firstMarket) { listed_on = firstMarket.slice(0, 10); listed_source = "tilamuutos"; }
+    else if (firstMarket || site) {
+      // Aikaisempi voittaa: sivuston historia kertoo myös ajan ennen CRM:ää
+      if (site && (!firstMarket || site.on <= firstMarket.slice(0, 10))) { listed_on = site.on; listed_source = site.exact ? "sivuhistoria" : "sivuhistoria_arvio"; }
+      else { listed_on = firstMarket!.slice(0, 10); listed_source = "tilamuutos"; }
+    }
     else if (siteListed && siteListed >= "2001") { listed_on = siteListed.slice(0, 10); listed_source = "sivusto"; }
     else if (p.status !== "tuleva") { listed_on = p.created_at.slice(0, 10); listed_source = "arvio"; }
 
@@ -187,7 +202,7 @@ async function compute(db: D1Database, settings: ProfitSettings, money: boolean,
       property_type: p.property_type, room_count: p.room_count, rooms: p.rooms, size_m2: p.size_m2, time, profit: pr,
     };
   });
-  return { rows, props: props.results, finance, deals: deals.results };
+  return { rows, props: props.results, finance, deals: deals.results, siteEvents };
 }
 
 profit.get("/properties", async (c) => {
@@ -243,7 +258,7 @@ profit.get("/properties/:id", async (c) => {
   const db = c.env.DB;
   const settings = await loadSettings(db);
   const money = canSeeMoney(c.get("user"), settings);
-  const { rows, props, finance } = await compute(db, settings, money, id);
+  const { rows, props, finance, siteEvents } = await compute(db, settings, money, id);
   const row = rows[0] ?? fail(404, "Kohdetta ei löytynyt");
   const p = props[0];
   // Vertailu: saman talotyypin myydyt kohteet, kuinka nopeasti ne menivät kaupaksi
@@ -268,6 +283,7 @@ profit.get("/properties/:id", async (c) => {
     monthly_fees: { maintenance_fee: p.maintenance_fee, financing_fee: p.financing_fee },
     suggested_transfer_tax: money ? suggestTransferTax(p.property_type, f?.purchase_price ?? null) : null,
     comparables: { count: comp.length, avg_days: round1(avg(comp.map((r) => r.time.days_on_market!))) },
+    site_events: siteEvents.get(id) ?? [],
   };
   return c.json(out);
 });

@@ -166,7 +166,7 @@ function ProfitTr({ r, money, owner }: { r: ProfitRow; money: boolean; owner: Pa
         </Link>
       </td>
       <td><PropertyStatusBadge status={r.status as PropertyStatus} /></td>
-      <td className="num">{r.time.days_on_market != null ? `${r.time.days_on_market} pv` : "–"}{r.time.listed_source === "arvio" ? <span className="muted" title="Myyntiin tulon päivä on arvio"> *</span> : null}</td>
+      <td className="num">{r.time.days_on_market != null ? `${r.time.days_on_market} pv` : "–"}{r.time.listed_source === "arvio" || r.time.listed_source === "sivuhistoria_arvio" ? <span className="muted" title="Myyntiin tulon päivä on arvio"> *</span> : null}</td>
       <td className="pf-td-bar"><TimeBar days={r.time.days_on_market} target={r.time.target_days} alert={r.time.alert_days} /> <LevelPill level={r.time.level} /></td>
       {money && (p?.complete ? <>
         <td className="num">{eur(p.purchase_price)}</td>

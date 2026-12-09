@@ -8,7 +8,7 @@ import { AcImportBox } from "./AcImport";
 // Integraatioiden tila. Palvelin palauttaa vain totuusarvoja ja lukuja, ei salaisuuksien arvoja.
 interface StatusResponse {
   wordpress: { ingest_token_set: boolean; events_24h: number; last_event_at: string | null; leads_7d: number; calls_7d: number;
-    properties_sync: { at: string; result: string | null } | null; notify: { at: string; result: string | null } | null };
+    properties_sync: { at: string; result: string | null } | null; properties_history?: { at: string; result: string | null } | null; notify: { at: string; result: string | null } | null };
   activecampaign: {
     configured: boolean; api_url_set: boolean; api_key_set: boolean; list_set: boolean; synced_contacts: number;
     last_sync: { at: string; what: string | null } | null;
@@ -138,6 +138,7 @@ export function StatusPage() {
           <Metric label="Liidejä sivustolta 7 pv" value={wp.leads_7d} />
           <Metric label="Puhelinklikkauksia 7 pv" value={wp.calls_7d} />
           <Metric label="Kohteet sivustolta" value={wp.properties_sync ? `${fmtRelative(wp.properties_sync.at)} (${JSON.parse(wp.properties_sync.result ?? "{}").count ?? 0} kohdetta)` : "Ei vielä"} />
+          <Metric label="Kohdehistoria sivustolta" value={wp.properties_history ? `${fmtRelative(wp.properties_history.at)} (${JSON.parse(wp.properties_history.result ?? "{}").total ?? 0} merkintää)` : "Ei vielä (lisäosa 4.48.0)"} />
           <Metric label="Muutosilmoitus sivustolle" value={wp.notify ? `${fmtRelative(wp.notify.at)} · HTTP ${JSON.parse(wp.notify.result ?? "{}").status ?? "?"}` : "–"} />
         </Card>
 
