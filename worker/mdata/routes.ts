@@ -162,7 +162,7 @@ async function leadAttribution(db: D1Database, from: string, to: string, propert
   const { results } = await db.prepare(
     `SELECT l.id, l.utm, l.source, l.property_id,
        (SELECT v.first_utm FROM visitors v WHERE v.contact_id = l.contact_id AND v.first_utm IS NOT NULL ORDER BY v.first_seen LIMIT 1) AS vutm
-     FROM leads l WHERE l.created_at >= ? AND l.created_at < ? ${propertyId ? "AND l.property_id = ?" : ""}`,
+     FROM leads l WHERE l.intent = 'yhteydenotto' AND l.created_at >= ? AND l.created_at < ? ${propertyId ? "AND l.property_id = ?" : ""}`,
   ).bind(from, to, ...(propertyId ? [propertyId] : [])).all<{ id: number; utm: string | null; source: string; property_id: number | null; vutm: string | null }>();
   const idx = await campaignIndex(db);
   const byCampaign = new Map<string, number>();

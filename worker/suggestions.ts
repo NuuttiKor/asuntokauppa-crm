@@ -396,8 +396,8 @@ routes.post("/suggestions/offer", async (c) => {
   let created = false;
   if (!lead) {
     lead = await db.prepare(
-      `INSERT INTO leads (contact_id, property_id, stage, source, title, owner_id, next_action, next_action_date, created_by)
-       VALUES (?, ?, ?, 'manuaalinen', ?, ?, ?, ?, ?) RETURNING id, stage`,
+      `INSERT INTO leads (contact_id, property_id, stage, source, title, owner_id, next_action, next_action_date, created_by, intent)
+       VALUES (?, ?, ?, 'manuaalinen', ?, ?, ?, ?, ?, 'tarjottu') RETURNING id, stage`,
     ).bind(contactId, propertyId, contacted ? "yhteydessa" : "uusi", s!.kind === "aiempi_ostaja" ? "Aiempi ostaja" : "Sopii hakutoiveisiin", me.id, nextAction, nextDate, me.id)
       .first<{ id: number; stage: string }>();
     await db.prepare("INSERT INTO activity_log (user_id, entity_type, entity_id, action) VALUES (?, 'lead', ?, 'created')").bind(me.id, lead!.id).run();

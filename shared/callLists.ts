@@ -19,7 +19,7 @@ export type SignalKind = (typeof SIGNAL_KINDS)[number];
 export const SIGNAL_LABELS: Record<SignalKind, string> = {
   tarjous: "Teki tarjouksen",
   naytto: "Kävi näytöllä",
-  liidi: "Yhteydenotto",
+  liidi: "Liidi",
   suosikki: "Suosikki",
   katselu: "Katsoi kohdetta",
   hakuvahti: "Hakuvahti",

@@ -85,6 +85,7 @@ export function PropertiesTab() {
               <div className="rp-prop-nums">
                 <span><strong>{num(r.views_7d)}</strong> katselua 7 pv <span className="muted">{trend(r) ?? ""}</span></span>
                 <span><strong>{num(r.leads_period + r.calls_period)}</strong> yhteydenottoa</span>
+                {r.interest_period > 0 && <span><strong>{num(r.interest_period)}</strong> kiinnostuksen merkkiä</span>}
                 <span><strong>{num(r.showings)}</strong> näyttöä</span>
                 <span><strong>{num(r.offers)}</strong> tarjousta</span>
               </div>
@@ -103,8 +104,9 @@ export function PropertiesTab() {
                 <th className="num" title="Ensimmäisestä markkinointipäivästä">Myyntiaika</th>
                 <th>Katselut 8 vk</th>
                 <th className="num">7 pv</th>
-                <th className="num" title="Liidit ja puhelinklikkaukset valitulla jaksolla">Yht. jaksolla</th>
-                <th className="num">Liidit yht.</th>
+                <th className="num" title="Ostajien yhteydenotot ja puhelinklikkaukset valitulla jaksolla">Yht. jaksolla</th>
+                <th className="num" title="Kiinnostuksen merkit valitulla jaksolla: asiakirjan lataus, hakuvahti, suosikki ym.">Kiinnostus</th>
+                <th className="num" title="Ostajien yhteydenotot kaikkiaan">Yht. kaikkiaan</th>
                 <th className="num">Näytöt</th>
                 <th className="num">Tarjoukset</th>
                 <th>Paras kanava</th>
@@ -127,6 +129,7 @@ export function PropertiesTab() {
                   <td><Spark values={r.spark} title={`Katselut viikoittain: ${r.spark.join(", ")}`} /></td>
                   <td className="num">{num(r.views_7d)} <span className="muted small">{trend(r) ?? ""}</span></td>
                   <td className="num">{num(r.leads_period + r.calls_period)}</td>
+                  <td className="num">{num(r.interest_period)}</td>
                   <td className="num">{num(r.leads_total)}</td>
                   <td className="num">{num(r.showings)}</td>
                   <td className="num">{num(r.offers)}</td>

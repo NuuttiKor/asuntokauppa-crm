@@ -224,3 +224,5 @@ a.call-who:hover { color: var(--link); }
   .plink-actions .btn { flex: 1 1 45%; justify-content: center; height: 38px; }
   .plink-select, .plink-url { height: 40px; font-size: 14px; }
 }
+/* Liidin tyyppi kortilla: pitkä nimi lyhennetään, ettei kortti leviä */
+.lb-card-foot .intent-badge { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; flex: 0 1 auto; }

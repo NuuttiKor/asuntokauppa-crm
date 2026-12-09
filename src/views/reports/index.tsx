@@ -67,9 +67,10 @@ function ReportsView({ tab }: { tab: string }) {
 // Yleiskuva
 // ---------------------------------------------------------------------------
 
-type SeriesKey = "contacts" | "views" | "showings" | "deals";
+type SeriesKey = "contacts" | "interest" | "views" | "showings" | "deals";
 const SERIES: { key: SeriesKey; label: string; unit: string }[] = [
   { key: "contacts", label: "Yhteydenotot", unit: "yhteydenottoa" },
+  { key: "interest", label: "Kiinnostuksen merkit", unit: "kiinnostuksen merkkiä" },
   { key: "views", label: "Kohdekatselut", unit: "katselua" },
   { key: "showings", label: "Näytöt", unit: "näyttöä" },
   { key: "deals", label: "Kaupat", unit: "kauppaa" },
@@ -84,7 +85,7 @@ function OverviewTab() {
   const pts = d.series.map((p) => ({
     label: p.label,
     title: d.period.bucket === "day" ? p.label : `${p.label} (alkaen ${p.start.slice(8, 10)}.${Number(p.start.slice(5, 7))}.)`,
-    value: series === "contacts" ? p.leads + p.calls : series === "views" ? p.views : series === "showings" ? p.showings : p.deals,
+    value: series === "contacts" ? p.leads + p.calls : series === "interest" ? p.interest : series === "views" ? p.views : series === "showings" ? p.showings : p.deals,
   }));
   const nothing = !k.contacts_total.value && !k.views.value && !k.visitors.value && !k.open_leads.value;
   return (
@@ -98,8 +99,8 @@ function OverviewTab() {
       )}
       <Insights d={d} />
       <div className="rp-kpis">
-        <KpiCard label="Yhteydenotot" value={num(k.contacts_total.value)} k={k.contacts_total} hint="liidit + puhelut" to="/raportit/lahteet" />
-        <KpiCard label="Uudet liidit" value={num(k.leads.value)} k={k.leads} to="/liidit" />
+        <KpiCard label="Yhteydenotot" value={num(k.contacts_total.value)} k={k.contacts_total} hint="lomakkeet, puhelut, sähköpostit" to="/raportit/lahteet" />
+        <KpiCard label="Kiinnostuksen merkit" value={num(k.interest.value)} k={k.interest} hint="lataukset, hakuvahdit, uutiskirjeet" to="/raportit/lahteet" />
         <KpiCard label="Puhelinklikkaukset" value={num(k.calls.value)} k={k.calls} to="/puhelut" />
         <KpiCard label="Näytöt" value={num(k.showings.value)} k={k.showings} hint="liidi edennyt näyttöön" to="/raportit/putki" />
         <KpiCard label="Tarjoukset" value={num(k.offers.value)} k={k.offers} to="/raportit/putki" />
@@ -109,7 +110,7 @@ function OverviewTab() {
         <KpiCard label="Kohdekatselut" value={num(k.views.value)} k={k.views} to="/raportit/kohteet" />
         <KpiCard label="Markkinointikulut" value={eur(k.spend.value)} k={k.spend} invert hint="arvio jaksolle" to="/raportit/lahteet" />
         <KpiCard label="Hinta / yhteydenotto" value={eur(k.cpl.value)} k={k.cpl} invert hint="maksetut kanavat" to="/raportit/lahteet" />
-        <KpiCard label="Liidistä näyttöön" value={pctFmt(k.lead_to_showing.value)} k={k.lead_to_showing} unit="abs" />
+        <KpiCard label="Ostajasta näyttöön" value={pctFmt(k.lead_to_showing.value)} k={k.lead_to_showing} unit="abs" />
         <KpiCard label="Vasteaika" value={hoursFmt(k.response_hours.value)} k={k.response_hours} invert unit="abs" hint="sivustoliidiin, mediaani" to="/raportit/tiimi" />
         <KpiCard label="Avoimet liidit" value={num(k.open_leads.value)} hint={k.stale_leads.value ? `${k.stale_leads.value} ei päivitetty 7 pv` : "kaikki ajan tasalla"} to="/liidit" />
       </div>
@@ -130,7 +131,7 @@ function OverviewTab() {
             <BarList
               rows={d.channels.filter((c) => c.leads + c.calls > 0).slice(0, 8).map((c) => ({
                 key: c.channel, label: REPORT_CHANNEL_LABELS[c.channel], value: c.leads + c.calls,
-                sub: c.qualified ? `· ${c.qualified} näyttöön` : undefined,
+                sub: [c.interest ? `+ ${c.interest} kiinnostuksen merkkiä` : null, c.qualified ? `${c.qualified} näyttöön` : null].filter(Boolean).map((x) => `· ${x}`).join(" ") || undefined,
               }))}
               empty="Ei yhteydenottoja tältä ajanjaksolta."
             />
@@ -149,7 +150,7 @@ function OverviewTab() {
           <div className="rp-card">
             <BarList rows={d.top_properties.map((p) => ({
               key: String(p.property_id), label: p.title, value: p.leads + p.calls, to: `/raportit/kohteet/${p.property_id}`,
-              sub: `yhteydenottoa · ${num(p.views)} katselua`,
+              sub: `yhteydenottoa${p.interest ? ` · ${num(p.interest)} kiinnostuksen merkkiä` : ""} · ${num(p.views)} katselua`,
             }))} empty="Kohteille ei ole vielä tullut katseluja tai yhteydenottoja tällä ajanjaksolla." />
           </div>
         </Section>
@@ -276,6 +277,7 @@ export function ReportsTeaser() {
       <span className="rp-teaser-title">Raportit · {d.period.days} pv</span>
       <span className="rp-teaser-nums">
         <span><strong>{num(k.contacts_total.value)}</strong> yhteydenottoa</span>
+        {!!k.interest.value && <span><strong>{num(k.interest.value)}</strong> kiinnostuksen merkkiä</span>}
         <span><strong>{num(k.showings.value)}</strong> näyttöä</span>
         <span><strong>{num(k.deals.value)}</strong> kauppaa</span>
         {top && <span className="muted">Eniten: {REPORT_CHANNEL_LABELS[top.channel]}</span>}

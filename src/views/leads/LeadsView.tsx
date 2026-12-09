@@ -6,9 +6,9 @@ import { Link, useRouter } from "../../router";
 import { Avatar, EmptyState, fmtDate } from "../../components/ui";
 import { Icon } from "../../components/icons";
 import { bumpLeads, useApiData, useCallsCount, useMediaQuery, type LeadItem } from "../../leadsStore";
-import { LEAD_SOURCES, LEAD_SOURCE_LABELS, LEAD_STAGES, LEAD_STAGE_LABELS, type LeadStage, type Warmth } from "../../../shared/leads";
+import { LEAD_INTENTS, LEAD_INTENT_LABELS, LEAD_SOURCES, LEAD_SOURCE_LABELS, LEAD_STAGES, LEAD_STAGE_LABELS, type LeadIntent, type LeadStage, type Warmth } from "../../../shared/leads";
 import { SuspiciousLeadsBanner } from "./EmailQuality";
-import { LIcon, WARMTHS, WARMTH_LABELS, WarmthBadge, leadName, sourceLabel, todayStr } from "./common";
+import { IntentBadge, LIcon, WARMTHS, WARMTH_LABELS, WarmthBadge, leadName, todayStr } from "./common";
 
 type Scope = "kaikki" | "omat";
 
@@ -58,7 +58,7 @@ function LeadCard({ lead, onStage, draggable }: { lead: LeadItem; onStage: (l: L
         : <div className="lb-card-prop muted">Ei kohdetta</div>}
       {lead.next_action && open && <div className="lb-card-next">{lead.next_action}</div>}
       <div className="lb-card-foot">
-        <span className="lb-source">{sourceLabel(lead.source)}</span>
+        <IntentBadge lead={lead} />
         {lead.next_action_date && open && (
           <span className={`chip lb-date ${overdue ? "chip-danger" : ""} ${today ? "lb-today" : ""}`}>
             <Icon name="calendar" size={11} />{today ? "Tänään" : fmtDate(lead.next_action_date)}
@@ -84,6 +84,7 @@ export function LeadsView({ onNew }: { onNew: () => void }) {
   const { data, setData, loading, error } = useApiData<LeadItem[]>("/leads");
   const [scope, setScope] = useState<Scope>(() => (localStorage.getItem("liidit-scope") as Scope) || "kaikki");
   const [source, setSource] = useState("");
+  const [intent, setIntent] = useState<LeadIntent | "">("");
   const [warmth, setWarmth] = useState<Warmth | "">("");
   const [q, setQ] = useState("");
   const [mStage, setMStage] = useState<LeadStage>("uusi");
@@ -94,13 +95,14 @@ export function LeadsView({ onNew }: { onNew: () => void }) {
     let l = data ?? [];
     if (scope === "omat") l = l.filter((x) => x.owner_id === me?.id);
     if (source) l = l.filter((x) => x.source === source);
+    if (intent) l = l.filter((x) => (x.intent ?? "yhteydenotto") === intent);
     if (warmth) l = l.filter((x) => x.score.warmth === warmth);
     if (q.trim()) {
       const s = q.trim().toLowerCase();
       l = l.filter((x) => [x.contact_name, x.contact_email, x.contact_phone, x.title, x.property_title].some((v) => v?.toLowerCase().includes(s)));
     }
     return l;
-  }, [data, scope, source, warmth, q, me]);
+  }, [data, scope, source, intent, warmth, q, me]);
 
   const byStage = useMemo(() => {
     const m = Object.fromEntries(LEAD_STAGES.map((s) => [s, [] as LeadItem[]])) as Record<LeadStage, LeadItem[]>;
@@ -145,6 +147,10 @@ export function LeadsView({ onNew }: { onNew: () => void }) {
           ))}
         </div>
         <div className="lb-filters">
+          <select className="chip-select" value={intent} onChange={(e) => setIntent(e.target.value as LeadIntent | "")} aria-label="Tyyppi">
+            <option value="">Kaikki tyypit</option>
+            {LEAD_INTENTS.map((i) => <option key={i} value={i}>{LEAD_INTENT_LABELS[i]}</option>)}
+          </select>
           <select className="chip-select" value={source} onChange={(e) => setSource(e.target.value)} aria-label="Lähde">
             <option value="">Kaikki lähteet</option>
             {LEAD_SOURCES.map((s) => <option key={s} value={s}>{LEAD_SOURCE_LABELS[s]}</option>)}

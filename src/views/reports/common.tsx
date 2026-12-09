@@ -201,7 +201,7 @@ export function ColumnChart({ points, format = (n) => num(n), height = 150, unit
 }
 
 export function BarList({ rows, format = (n) => num(n), empty }: {
-  rows: { key: string; label: ReactNode; value: number; sub?: ReactNode; to?: string; title?: string }[];
+  rows: { key: string; label: ReactNode; value: number; sub?: ReactNode; to?: string; title?: string; onClick?: () => void }[];
   format?: (n: number) => string;
   empty?: ReactNode;
 }) {
@@ -219,6 +219,7 @@ export function BarList({ rows, format = (n) => num(n), empty }: {
             <span className="rp-barlist-track"><span style={{ width: `${(r.value / max) * 100}%` }} /></span>
           </>
         );
+        if (r.onClick) return <button key={r.key} type="button" className="rp-barlist-row rp-barlist-btn" title={r.title ?? "Näytä erittely"} onClick={r.onClick}>{inner}</button>;
         return r.to
           ? <Link key={r.key} to={r.to} className="rp-barlist-row">{inner}</Link>
           : <div key={r.key} className="rp-barlist-row" title={r.title}>{inner}</div>;

@@ -96,7 +96,7 @@ async function advanceLead(c: C, leadId: number | null, to: "naytto" | "tarjous"
 }
 
 /** Etsi henkilön avoin liidi kohteeseen tai luo uusi. */
-async function ensureLead(c: C, contactId: number, propertyId: number, title: string): Promise<number> {
+async function ensureLead(c: C, contactId: number, propertyId: number, title: string, intent: "yhteydenotto" | "tarjottu" = "yhteydenotto"): Promise<number> {
   const db = c.env.DB;
   const existing = await db.prepare(
     "SELECT id FROM leads WHERE contact_id = ? AND property_id = ? ORDER BY (stage IN ('kauppa','menetetty')), updated_at DESC LIMIT 1",
@@ -104,8 +104,8 @@ async function ensureLead(c: C, contactId: number, propertyId: number, title: st
   if (existing) return existing.id;
   const me = c.get("user").id;
   const row = await db.prepare(
-    "INSERT INTO leads (contact_id, property_id, stage, source, title, owner_id, created_by) VALUES (?, ?, 'uusi', 'manuaalinen', ?, ?, ?) RETURNING id",
-  ).bind(contactId, propertyId, title, me, me).first<{ id: number }>();
+    "INSERT INTO leads (contact_id, property_id, stage, source, title, owner_id, created_by, intent) VALUES (?, ?, 'uusi', 'manuaalinen', ?, ?, ?, ?) RETURNING id",
+  ).bind(contactId, propertyId, title, me, me, intent).first<{ id: number }>();
   await db.prepare("INSERT INTO activity_log (user_id, entity_type, entity_id, action) VALUES (?, 'lead', ?, 'created')").bind(me, row!.id).run();
   background(c, () => onLeadCreated(hookEnv(c), row!.id));
   return row!.id;
@@ -1239,7 +1239,7 @@ sales.post("/matches/property/:id/leads", async (c) => {
   for (const cid of ids) {
     const had = await db.prepare("SELECT id FROM leads WHERE contact_id = ? AND property_id = ?").bind(cid, id).first();
     if (had) continue;
-    const leadId = await ensureLead(c, cid, id, "Sopii hakutoiveisiin");
+    const leadId = await ensureLead(c, cid, id, "Sopii hakutoiveisiin", "tarjottu");
     await log(c, "lead", leadId, `lisäsi liidiksi, koska kohde ${title} sopii hakutoiveisiin`);
     created++;
   }

@@ -2,7 +2,7 @@
 // Raportit lukevat olemassa olevaa dataa (liidit, puhelut, kävijät, katselut, markkinointikanavat,
 // tapahtumaloki). Ainoa oma taulu on kuukausitavoitteet (migrations/0600_raportit.sql).
 
-import type { LeadStage } from "./leads";
+import type { InterestType, LeadIntent, LeadStage } from "./leads";
 import type { PropertyStatus } from "./constants";
 
 // ---------------------------------------------------------------------------
@@ -147,7 +147,8 @@ export interface Kpi {
 export interface SeriesPoint {
   start: string;      // jakson alku YYYY-MM-DD
   label: string;      // esim. "12.11." tai "vk 46" tai "marras"
-  leads: number;
+  leads: number;      // yhteydenotot liideinä
+  interest: number;   // kiinnostuksen merkit (lataus, hakuvahti…)
   calls: number;
   views: number;
   showings: number;
@@ -157,9 +158,10 @@ export interface SeriesPoint {
 export interface ChannelStat {
   channel: ReportChannel;
   visitors: number;
-  leads: number;
+  leads: number;      // ostajan omat yhteydenotot (liidit), ei kiinnostuksen merkkejä
+  interest: number;   // kiinnostuksen merkit: asiakirjan lataus, laskuri, uutiskirje, hakuvahti, suosikki
   calls: number;
-  qualified: number;  // edennyt vähintään näyttöön
+  qualified: number;  // edennyt vähintään näyttöön (yhteydenotot + kiinnostuksen merkit)
   offers: number;
   deals: number;
   lost: number;
@@ -171,12 +173,14 @@ export interface ChannelStat {
 }
 
 export interface CampaignStat {
+  key: string;
   channel: ReportChannel;
   source: string;
   medium: string;
   campaign: string;
   content: string;
   leads: number;
+  interest: number;
   qualified: number;
   deals: number;
   last_at: string;
@@ -228,7 +232,7 @@ export interface ReportTarget {
 export const TARGET_METRICS = ["leads", "showings", "deals", "sold_value"] as const;
 export type TargetMetric = (typeof TARGET_METRICS)[number];
 export const TARGET_LABELS: Record<TargetMetric, string> = {
-  leads: "Liidit ja puhelut",
+  leads: "Yhteydenotot",
   showings: "Näytöt",
   deals: "Kaupat",
   sold_value: "Myyty arvo €",
@@ -246,9 +250,10 @@ export interface ReportsOverview {
   period: Period;
   generated_at: string;
   kpis: {
-    leads: Kpi;
+    leads: Kpi;           // ostajien yhteydenotot liideinä
+    interest: Kpi;        // kiinnostuksen merkit (eivät ole yhteydenottoja)
     calls: Kpi;
-    contacts_total: Kpi;  // liidit + käsittelemättömät puhelut ilman liidiä
+    contacts_total: Kpi;  // yhteydenotot + puhelinklikkaukset ilman liidiä
     visitors: Kpi;
     views: Kpi;
     showings: Kpi;
@@ -267,15 +272,72 @@ export interface ReportsOverview {
   series: SeriesPoint[];
   channels: ChannelStat[];
   contact_types: { source: string; leads: number }[];
+  interest_types: { type: InterestType; count: number }[];
   campaigns: CampaignStat[];
   funnel: FunnelStep[];
   lost_reasons: { reason: string; count: number }[];
   owners: OwnerStat[];
   heatmap: number[][];      // [viikonpäivä 0=ma][tunti 0–23] liidit + puhelut
-  top_properties: { property_id: number; title: string; leads: number; calls: number; views: number }[];
+  top_properties: { property_id: number; title: string; leads: number; interest: number; calls: number; views: number }[];
   quality: QualityIssue[];
   insights: Insight[];
   targets: TargetProgress[];
+}
+
+// ---------------------------------------------------------------------------
+// Lähteiden erittely (/api/reports/sources/details)
+// ---------------------------------------------------------------------------
+
+export interface SourceDetailLead {
+  id: number;
+  contact_id: number | null;
+  name: string | null;
+  title: string | null;
+  property_id: number | null;
+  property_title: string | null;
+  intent: LeadIntent;
+  form: string | null;
+  source: string;
+  stage: LeadStage;
+  max_stage: number;          // pisimmälle edennyt vaihe (LEAD_STAGES-indeksi)
+  channel: ReportChannel;
+  campaign: string | null;    // CampaignStat.key
+  created_at: string;
+}
+
+export interface SourceDetailCall {
+  id: number;
+  created_at: string;
+  status: string;
+  property_id: number | null;
+  property_title: string | null;
+  contact_id: number | null;
+  name: string | null;
+  channel: ReportChannel;
+}
+
+export interface SourceDetailVisitor {
+  id: string;
+  first_seen: string;
+  last_seen: string;
+  sessions: number;
+  pageviews: number;
+  properties: number;         // montako eri kohdetta katsoi
+  contact_id: number | null;
+  name: string | null;
+  landing: string | null;     // ensimmäinen sivu
+  referrer: string | null;    // viittaava sivusto
+  channel: ReportChannel;
+  campaign: string | null;
+}
+
+export interface SourceDetails {
+  period: Period;
+  leads: SourceDetailLead[];
+  calls: SourceDetailCall[];
+  visitors: SourceDetailVisitor[];
+  visitors_total: number;
+  visitors_truncated: boolean;
 }
 
 // ---------------------------------------------------------------------------
@@ -297,8 +359,10 @@ export interface PropertyReportRow {
   views_period: number;
   views_7d: number;
   views_prev_7d: number;
-  leads_total: number;
+  leads_total: number;            // ostajien yhteydenotot (ei kiinnostuksen merkkejä)
   leads_period: number;
+  interest_total: number;         // kiinnostuksen merkit (lataus, hakuvahti, suosikki…)
+  interest_period: number;
   calls_period: number;
   open_leads: number;
   showings: number;
@@ -324,11 +388,11 @@ export interface PropertyReport {
   property: PropertyReportRow & { address: string | null; size_m2: number | null; rooms: string | null; site_ref: string | null };
   period: Period;
   history: StatusSpan[];
-  weekly: { start: string; label: string; views: number; leads: number; calls: number; showings: number }[];
+  weekly: { start: string; label: string; views: number; leads: number; interest: number; calls: number; showings: number }[];
   funnel: { stage: LeadStage; reached: number }[];
-  channels: { channel: ReportChannel; leads: number; calls: number; visitors: number }[];
+  channels: { channel: ReportChannel; leads: number; interest: number; calls: number; visitors: number }[];
   marketing: { channel: string; status: string; spend: number | null; impressions: number | null; clicks: number | null; leads: number | null }[];
-  leads: { id: number; name: string | null; stage: LeadStage; channel: ReportChannel; source: string; created_at: string; owner_id: number | null }[];
+  leads: { id: number; name: string | null; stage: LeadStage; channel: ReportChannel; source: string; intent: LeadIntent; form: string | null; created_at: string; owner_id: number | null }[];
   events: { date: string; type: string; title: string }[]; // esittelyt ym. markkinointikalenterista
   offers_summary: { count: number; latest_at: string | null };
 }

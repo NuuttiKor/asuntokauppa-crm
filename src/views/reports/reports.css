@@ -201,3 +201,33 @@ a.rp-barlist-row:hover .rp-barlist-label { color: var(--link); }
   .rp-seller-head { margin: 0 -16px 16px; padding: 16px; gap: 12px; flex-wrap: wrap; }
   .rp-seller-kpis { grid-template-columns: repeat(2, 1fr); }
 }
+
+/* Lähteet: klikattavat rivit ja luvut → erittely (SourceDrill) */
+.rp-row-click { cursor: pointer; }
+.rp-name-btn { border: 0; background: none; padding: 0; font: inherit; font-weight: 600; color: var(--text); cursor: pointer; text-align: left; }
+.rp-name-btn:hover, .rp-name-btn:focus-visible { color: var(--link); text-decoration: underline; }
+.rp-num-btn { border: 0; background: none; padding: 2px 4px; margin: -2px -4px; border-radius: 4px; font: inherit; color: var(--link); cursor: pointer; text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--link) 40%, transparent); text-underline-offset: 3px; }
+.rp-num-btn:hover, .rp-num-btn:focus-visible { background: var(--hover); text-decoration-color: currentColor; }
+.rp-barlist-btn { border: 0; background: none; padding: 6px 8px; margin: -6px -8px; border-radius: 6px; font: inherit; color: inherit; text-align: left; cursor: pointer; width: calc(100% + 16px); }
+.rp-barlist-btn:hover, .rp-barlist-btn:focus-visible { background: var(--hover); }
+.rp-barlist-btn:hover .rp-barlist-label { color: var(--link); }
+.rp-tip { margin: 8px 0 0; }
+
+.sd-body { padding: 4px 16px 16px; display: flex; flex-direction: column; gap: 10px; }
+.sd-tabs { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; scrollbar-width: none; }
+.sd-tabs::-webkit-scrollbar { display: none; }
+.sd-tab { flex: none; border: 1px solid var(--border); background: var(--bg-2); color: var(--text); border-radius: 999px; padding: 6px 12px; font-size: 13px; cursor: pointer; white-space: nowrap; }
+.sd-tab-on { background: var(--accent); border-color: var(--accent); color: var(--on-accent, #fff); }
+.sd-count { opacity: .75; font-variant-numeric: tabular-nums; margin-left: 2px; }
+.sd-help { margin: 0; }
+.sd-list { list-style: none; margin: 0; padding: 0; border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
+.sd-list li + li { border-top: 1px solid var(--border); }
+.sd-row { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; color: inherit; text-decoration: none; }
+a.sd-row:hover { background: var(--hover); }
+a.sd-row:hover strong { color: var(--link); }
+.sd-main { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; }
+.sd-main strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sd-main .small { flex: none; }
+.sd-meta { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; overflow-wrap: anywhere; }
+.sd-more { align-self: center; }
+

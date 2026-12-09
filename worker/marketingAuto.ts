@@ -70,7 +70,7 @@ export async function autoChannels(db: D1Database, ids?: number[]): Promise<{ au
        FROM properties p WHERE ${filter}`,
     ).bind(...bind).all<PropInfo>(),
     db.prepare(
-      `SELECT l.id, l.contact_id, l.property_id, l.source, l.utm, l.created_by FROM leads l JOIN properties p ON p.id = l.property_id WHERE ${filter}`,
+      `SELECT l.id, l.contact_id, l.property_id, l.source, l.utm, l.created_by FROM leads l JOIN properties p ON p.id = l.property_id WHERE l.intent = 'yhteydenotto' AND ${filter}`,
     ).bind(...bind).all<Pick<LeadRow, "id" | "contact_id" | "property_id" | "source" | "utm" | "created_by">>(),
     db.prepare(
       `SELECT q.property_id, q.status, s.title AS send_title, s.planned_date, s.sent_at, s.status AS send_status

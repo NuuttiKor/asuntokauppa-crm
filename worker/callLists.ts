@@ -14,6 +14,7 @@
 import { Hono } from "hono";
 import type { Context } from "hono";
 import type { User } from "../shared/constants";
+import { formLabel } from "../shared/leads";
 import { onLeadCreated, onLeadStageChanged, type HookEnv } from "./integrations/hooks";
 import { MATCH_THRESHOLD, cleanTags, matchProperty, type BuyerProfile, type MatchProperty } from "../shared/sales";
 import { PAST_BUYER_THRESHOLD, agoText, matchPastPurchase, purchaseSummary, type PastPurchase } from "../shared/suggestions";
@@ -109,8 +110,8 @@ async function buildCandidates(
        FROM showing_attendees a JOIN showings s ON s.id = a.showing_id LEFT JOIN leads l ON l.id = a.lead_id
        WHERE s.property_id = ? AND s.status <> 'peruttu'`,
     ).bind(p.id).all<{ cid: number | null; interest: string; price_view: string | null; date: string }>(),
-    db.prepare("SELECT contact_id AS cid, stage, lost_reason, created_at FROM leads WHERE property_id = ? AND contact_id IS NOT NULL AND stage <> 'kauppa'")
-      .bind(p.id).all<{ cid: number; stage: string; lost_reason: string | null; created_at: string }>(),
+    db.prepare("SELECT contact_id AS cid, stage, lost_reason, created_at, intent, form FROM leads WHERE property_id = ? AND contact_id IS NOT NULL AND stage <> 'kauppa'")
+      .bind(p.id).all<{ cid: number; stage: string; lost_reason: string | null; created_at: string; intent: string; form: string | null }>(),
     db.prepare(
       `SELECT COALESCE(f.contact_id, v.contact_id) AS cid, f.created_at FROM favorites f LEFT JOIN visitors v ON v.id = f.visitor_id
        WHERE f.property_id = ? AND f.removed_at IS NULL`,
@@ -164,7 +165,8 @@ async function buildCandidates(
         text: `Liidi menetetty${l.lost_reason ? `: ${l.lost_reason}` : ""}${drop && priceIssue ? " (hinta oli esteenä)" : ""}`,
       });
     } else {
-      add(l.cid, { kind: "liidi", weight: 78, text: `Otti yhteyttä ${fiDate(l.created_at)} (liidi avoinna)` });
+      const what = l.intent === "kiinnostus" ? (formLabel(l.form) ?? "Näytti kiinnostusta") : l.intent === "tarjottu" ? "Kohdetta tarjottu" : "Otti yhteyttä";
+      add(l.cid, { kind: "liidi", weight: l.intent === "yhteydenotto" ? 78 : 70, text: `${what} ${fiDate(l.created_at)} (liidi avoinna)` });
     }
   }
   for (const f of favs.results) add(f.cid, { kind: "suosikki", weight: 72, text: `Tallensi suosikiksi ${fiDate(f.created_at)}` });
@@ -220,7 +222,7 @@ async function buildCandidates(
     const since = addDays(t, -365);
     const { results: interest } = await db.prepare(
       `SELECT x.cid, x.what, x.at, ${PROPERTY_COLS.split(", ").map((c) => `pp.${c}`).join(", ")} FROM (
-         SELECT contact_id AS cid, property_id AS pid, CASE stage WHEN 'menetetty' THEN 'liidi menetetty' ELSE 'otti yhteyttä' END AS what, created_at AS at
+         SELECT contact_id AS cid, property_id AS pid, CASE WHEN stage = 'menetetty' THEN 'liidi menetetty' WHEN intent = 'kiinnostus' THEN 'näytti kiinnostusta' WHEN intent = 'tarjottu' THEN 'kohdetta tarjottu' ELSE 'otti yhteyttä' END AS what, created_at AS at
            FROM leads WHERE contact_id IS NOT NULL AND property_id IS NOT NULL AND stage <> 'kauppa' AND created_at >= ?1
          UNION ALL
          SELECT COALESCE(a.contact_id, l.contact_id), s.property_id, 'kävi näytöllä', s.date
@@ -543,8 +545,8 @@ routes.post("/items/:id/result", async (c) => {
     const nextDate = isYmd(b.next_date) ? b.next_date : addDays(t, 1);
     if (!lead) {
       lead = await db.prepare(
-        `INSERT INTO leads (contact_id, property_id, stage, source, title, owner_id, next_action, next_action_date, created_by)
-         VALUES (?, ?, 'yhteydessa', 'puhelu', ?, ?, ?, ?, ?) RETURNING id, stage`,
+        `INSERT INTO leads (contact_id, property_id, stage, source, title, owner_id, next_action, next_action_date, created_by, intent)
+         VALUES (?, ?, 'yhteydessa', 'puhelu', ?, ?, ?, ?, ?, 'tarjottu') RETURNING id, stage`,
       ).bind(it!.contact_id, it!.property_id, `Soittolista: ${CALL_LIST_REASON_LABELS[it!.reason]}`, it!.owner_id ?? me.id, nextAction, nextDate, me.id)
         .first<{ id: number; stage: string }>();
       await db.prepare("INSERT INTO activity_log (user_id, entity_type, entity_id, action) VALUES (?, 'lead', ?, 'created')").bind(me.id, lead!.id).run();

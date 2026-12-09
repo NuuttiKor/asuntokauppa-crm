@@ -291,8 +291,8 @@ async function personalSubscribe(c: C, a: {
     await log(db, null, "lead", leadId, "päivitti hakuvahdin toiveet sivustolla");
   } else {
     const lead = await db.prepare(
-      `INSERT INTO leads (contact_id, property_id, stage, source, title, message, owner_id, next_action, next_action_date, created_by)
-       VALUES (?, NULL, 'uusi', 'lomake', ?, ?, NULL, ?, ?, NULL) RETURNING id`,
+      `INSERT INTO leads (contact_id, property_id, stage, source, title, message, owner_id, next_action, next_action_date, created_by, intent, form)
+       VALUES (?, NULL, 'uusi', 'lomake', ?, ?, NULL, ?, ?, NULL, 'kiinnostus', 'hakuvahti') RETURNING id`,
     ).bind(cid, `Hakuvahti: ${summary}`.slice(0, 200), message, "Soita ja kartoita toiveet, tarjoa sopivia kohteita henkilökohtaisesti", nextDate)
       .first<{ id: number }>();
     leadId = lead!.id;
@@ -570,7 +570,9 @@ alerts.post("/property/:id/leads", async (c) => {
   const p = await db.prepare("SELECT id, title, owner_id FROM properties WHERE id = ?").bind(id).first<{ id: number; title: string; owner_id: number | null }>();
   if (!p) fail(404, "Kohdetta ei löytynyt");
   const REASONS: Record<string, string> = { suosikki: "Tallensi kohteen suosikiksi", klikki: "Avasi kohteen hakuvahtiviestistä", hakuvahti: "Kohde sopii hakuvahtiin" };
-  const reason = REASONS[String(b.reason)] ?? REASONS.hakuvahti;
+  const FORMS: Record<string, string> = { suosikki: "suosikki", klikki: "hakuvahti_klikki", hakuvahti: "hakuvahti_sopii" };
+  const reasonKey = String(b.reason) in REASONS ? String(b.reason) : "hakuvahti";
+  const reason = REASONS[reasonKey];
   const ids = (Array.isArray(b.contact_ids) ? b.contact_ids : []).map(Number).filter((n) => Number.isInteger(n) && n > 0).slice(0, 100);
   const me = c.get("user").id;
   let created = 0;
@@ -580,9 +582,9 @@ alerts.post("/property/:id/leads", async (c) => {
     const had = await db.prepare("SELECT id FROM leads WHERE contact_id = ? AND property_id = ?").bind(cid, id).first();
     if (had) continue;
     const lead = await db.prepare(
-      `INSERT INTO leads (contact_id, property_id, stage, source, title, message, owner_id, created_by)
-       VALUES (?, ?, 'uusi', 'lomake', ?, ?, ?, ?) RETURNING id`,
-    ).bind(cid, id, `${reason}: ${p!.title}`.slice(0, 200), reason, p!.owner_id ?? me, me).first<{ id: number }>();
+      `INSERT INTO leads (contact_id, property_id, stage, source, title, message, owner_id, created_by, intent, form)
+       VALUES (?, ?, 'uusi', 'lomake', ?, ?, ?, ?, 'kiinnostus', ?) RETURNING id`,
+    ).bind(cid, id, `${reason}: ${p!.title}`.slice(0, 200), reason, p!.owner_id ?? me, me, FORMS[reasonKey]).first<{ id: number }>();
     await db.prepare("INSERT INTO activity_log (user_id, entity_type, entity_id, action) VALUES (?, 'lead', ?, 'created')").bind(me, lead!.id).run();
     await log(db, me, "lead", lead!.id, `lisäsi liidiksi: ${reason.toLowerCase()}`);
     background(c, () => onLeadCreated(hookEnv(c), lead!.id));
