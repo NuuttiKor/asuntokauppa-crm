@@ -32,6 +32,7 @@ export function useDescribeChange() {
     if (field === "message") return "päivitti viestin";
     if (field === "notes") return "päivitti muistiinpanot";
     if (field === "lahde") return `lähde: ${String(to)}`;
+    if (field === "kuvaus") return String(to); // valmis lause, esim. sähköpostin tarkistus
     if (field === "crm_fields") return "palautti kentät seuraamaan sivuston lähdettä";
     if (field === "web_published") return to ? "julkaisi kohteen verkkosivuille" : "piilotti kohteen verkkosivuilta";
     if (field === "marketing_ok") return to ? "antoi markkinointiluvan" : "poisti markkinointiluvan";

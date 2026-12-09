@@ -1,0 +1,32 @@
+/* Feikki- ja bottiosoitteet (EmailQuality.tsx) */
+.eq-warning { border: 1px solid color-mix(in srgb, var(--danger) 35%, var(--border)); background: color-mix(in srgb, var(--danger) 7%, var(--panel)); border-radius: var(--radius); padding: 12px 14px; font-size: 13px; line-height: 1.5; }
+.eq-warning.eq-epailyttava { border-color: color-mix(in srgb, #e08a2e 45%, var(--border)); background: color-mix(in srgb, #e08a2e 8%, var(--panel)); }
+.eq-warning-head strong { font-size: 14px; }
+.eq-warning ul { margin: 6px 0 8px; padding-left: 18px; }
+.eq-suggestion { margin: 0 0 8px; }
+.eq-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.eq-spam-btn { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 40%, var(--border)); }
+.eq-link { font-size: 12px; color: var(--link); margin-left: auto; }
+.eq-banner { border-color: color-mix(in srgb, var(--danger) 35%, var(--border)); }
+.eq-page { display: flex; flex-direction: column; gap: 22px; padding: 18px 24px 40px; max-width: 980px; }
+.eq-intro { margin: 0; line-height: 1.55; color: var(--text-2); }
+.eq-section { display: flex; flex-direction: column; gap: 8px; }
+.eq-section-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.eq-section-head h2 { font-size: 15px; font-weight: 600; margin: 0; }
+.eq-list { list-style: none; margin: 0; padding: 0; border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); overflow: hidden; }
+.eq-row { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-bottom: 1px solid var(--border); }
+.eq-row:last-child { border-bottom: 0; }
+.eq-row-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.eq-row-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.eq-email { font-weight: 600; word-break: break-all; }
+.eq-reasons { font-size: 12px; color: var(--text-2); }
+.eq-row-actions { display: flex; gap: 6px; flex-shrink: 0; }
+.eq-badge { font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 9px; }
+.eq-badge-esto { color: var(--danger); background: color-mix(in srgb, var(--danger) 12%, transparent); }
+.eq-badge-epailyttava { color: #a85a14; background: #fbeedd; }
+@media (max-width: 700px) {
+  .eq-page { padding: 14px 14px 40px; }
+  .eq-row { flex-direction: column; align-items: stretch; }
+  .eq-row-actions .btn { flex: 1; justify-content: center; height: 34px; }
+  .eq-link { margin-left: 0; }
+}
