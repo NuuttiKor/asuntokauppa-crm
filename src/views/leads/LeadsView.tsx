@@ -165,7 +165,7 @@ export function LeadsView({ onNew }: { onNew: () => void }) {
         <button className="btn btn-primary hide-mobile" onClick={onNew}><Icon name="plus" size={14} />Uusi liidi</button>
       </header>
       {calls > 0 && (
-        <Link to="/puhelut" className="lb-calls-banner">
+        <Link to="/asiakkaat/puhelut" className="lb-calls-banner">
           <LIcon name="phone" size={14} />
           <span><strong>{calls} {calls === 1 ? "uusi puhelinklikkaus" : "uutta puhelinklikkausta"}</strong> odottaa kirjausta</span>
           <span className="spacer" /><span className="lb-calls-go">Puhelut →</span>

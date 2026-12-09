@@ -8,12 +8,13 @@ import { Icon } from "../../components/icons";
 import { Avatar, EmptyState, fmtDate } from "../../components/ui";
 import { bumpLeads, useApiData, type ContactDetailData, type ContactItem, type TimelineEvent } from "../../leadsStore";
 import { CONTACT_KINDS, CONTACT_KIND_LABELS, type ContactKind } from "../../../shared/leads";
-import { ContactActions, LIcon, LeadMiniRow, NewLeadModal, ScoreCard, VisitorTimeline, fmtPhone, sourceLabel } from "./common";
+import { ContactActions, LIcon, NewLeadModal, ScoreCard, VisitorTimeline, fmtPhone, sourceLabel } from "./common";
 import { ContactAvatar } from "./ContactsView";
 import { BuyerProfileBox, MatchingProperties, PersonSales } from "../sales";
 import { ContactAlertsBox } from "../alerts";
 import { OriginCard } from "../mdata/OriginCard";
 import { PersonalLinkCard } from "./PersonalLink";
+import { LeadCards } from "./LeadCards";
 
 function InputProp({ label, value, type, onSave }: { label: string; value: string | null; type: string; onSave: (v: string | null) => Promise<boolean> }) {
   const [v, setV] = useState(value ?? "");
@@ -33,11 +34,17 @@ function InputProp({ label, value, type, onSave }: { label: string; value: strin
 export function ContactDetail({ id }: { id: number }) {
   const { users, toast, userName } = useStore();
   const { navigate } = useRouter();
-  const { data: c, setData, loading, error } = useApiData<ContactDetailData>(`/contacts/${id}`);
+  const { data: c, setData, loading, error, reload } = useApiData<ContactDetailData>(`/contacts/${id}`);
   const { data: events } = useApiData<TimelineEvent[]>(`/contacts/${id}/timeline`);
   const [name, setName] = useState("");
   const [notes, setNotes] = useState("");
   const [newLead, setNewLead] = useState(false);
+  const [tab, setTab] = useState<"" | "kaupat" | "kaynnit" | "historia">("");
+  // Kirjaa-ikkunan tallennus päivittää kiinnostukset.
+  useEffect(() => {
+    window.addEventListener("kirjaus:tallennettu", reload);
+    return () => window.removeEventListener("kirjaus:tallennettu", reload);
+  }, [reload]);
   useEffect(() => { setName(c?.name ?? ""); setNotes(c?.notes ?? ""); }, [c?.id, c?.name, c?.notes]);
 
   if (loading && !c) return <div className="lb-loading muted">Ladataan…</div>;
@@ -62,12 +69,13 @@ export function ContactDetail({ id }: { id: number }) {
   return (
     <div className="detail">
       <header className="detail-head">
-        <button className="icon-btn" onClick={() => (history.length > 1 ? history.back() : navigate("/henkilot"))} aria-label="Takaisin">
+        <button className="icon-btn" onClick={() => (history.length > 1 ? history.back() : navigate("/asiakkaat"))} aria-label="Takaisin">
           <Icon name="back" />
         </button>
-        <span className="muted">Henkilöt › H-{c.id}</span>
+        <span className="muted">Asiakkaat › H-{c.id}</span>
         <span className="spacer" />
-        <button className="btn btn-small" onClick={() => setNewLead(true)}><Icon name="plus" size={12} />Uusi liidi</button>
+        <button className="btn btn-small hide-mobile" onClick={() => setNewLead(true)}><Icon name="plus" size={12} />Uusi kiinnostus</button>
+        <button className="btn btn-primary" onClick={() => window.dispatchEvent(new Event("kirjaa:avaa"))}><Icon name="plus" size={14} />Kirjaa</button>
       </header>
       <div className="detail-body">
         <div className="detail-titlebox">
@@ -83,24 +91,31 @@ export function ContactDetail({ id }: { id: number }) {
             onBlur={() => notes !== (c.notes ?? "") && save({ notes: notes || null })} />
         </div>
         <main className="detail-main">
-          <section>
-            <div className="section-head">
-              <h3 className="section-title">Liidit ({c.leads.length})</h3>
-              <button className="btn btn-small" onClick={() => setNewLead(true)}><Icon name="plus" size={12} />Lisää</button>
-            </div>
-            {c.leads.length
-              ? <div className="mini-list">{c.leads.map((l) => <LeadMiniRow key={l.id} lead={l} showContact={false} />)}</div>
-              : <div className="muted small">Ei liidejä.</div>}
-          </section>
-          <BuyerProfileBox contactId={c.id} />
-          <MatchingProperties contactId={c.id} />
-          <ContactAlertsBox contactId={c.id} />
-          <PersonSales contactId={c.id} />
-          <ScoreCard score={c.score} title="Kiinnostus sivustolla" />
-          <PersonalLinkCard contact={c} />
-          <OriginCard contactId={c.id} />
-          <VisitorTimeline events={events} />
-          <Timeline entityType="contact" entityId={c.id} refreshKey={c.updated_at} />
+          <nav className="tabs tabs-scroll pd-tabs" aria-label="Asiakkaan tiedot">
+            {([["", "Yleiskuva"], ["kaupat", "Kaupat ja tarjoukset"], ["kaynnit", "Käynnit ja alkuperä"], ["historia", "Historia"]] as const).map(([k, l]) => (
+              <button key={k} className={`tab ${tab === k ? "tab-active" : ""}`} onClick={() => setTab(k)}>{l}</button>
+            ))}
+          </nav>
+          {tab === "" && <>
+            <section>
+              <div className="section-head">
+                <h3 className="section-title">Kiinnostukset ({c.leads.length})</h3>
+                <button className="btn btn-small" onClick={() => setNewLead(true)}><Icon name="plus" size={12} />Lisää</button>
+              </div>
+              <LeadCards leads={c.leads} onChanged={(l) => setData({ ...c, leads: c.leads.map((x) => (x.id === l.id ? { ...x, ...l } : x)) })} />
+            </section>
+            <BuyerProfileBox contactId={c.id} />
+            <MatchingProperties contactId={c.id} />
+            <ContactAlertsBox contactId={c.id} />
+          </>}
+          {tab === "kaupat" && <PersonSales contactId={c.id} />}
+          {tab === "kaynnit" && <>
+            <ScoreCard score={c.score} title="Kiinnostus sivustolla" />
+            <PersonalLinkCard contact={c} />
+            <OriginCard contactId={c.id} />
+            <VisitorTimeline events={events} />
+          </>}
+          {tab === "historia" && <Timeline entityType="contact" entityId={c.id} refreshKey={c.updated_at} />}
         </main>
         <aside className="detail-side">
           <div className="prop">

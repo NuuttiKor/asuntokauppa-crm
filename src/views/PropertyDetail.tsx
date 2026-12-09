@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { api } from "../api";
 import { useStore } from "../store";
-import { useRouter } from "../router";
+import { Link, useRouter } from "../router";
 import { Timeline } from "../components/Timeline";
 import { Icon } from "../components/icons";
 import { Avatar, EmptyState, fmtDate } from "../components/ui";
@@ -141,7 +141,16 @@ function ViewsChart({ propertyId, total, week }: { propertyId: number; total: nu
   );
 }
 
-export function PropertyDetail({ id, onNewIssue }: { id: number; onNewIssue: (d: Partial<Issue>) => void }) {
+const TABS = [
+  { key: "", label: "Yleiskuva" },
+  { key: "ostajat", label: "Ostajat" },
+  { key: "markkinointi", label: "Markkinointi" },
+  { key: "talous", label: "Talous" },
+  { key: "asiakirjat", label: "Asiakirjat" },
+  { key: "historia", label: "Historia" },
+] as const;
+
+export function PropertyDetail({ id, tab = "", onNewIssue }: { id: number; tab?: string; onNewIssue: (d: Partial<Issue>) => void }) {
   const { properties, issues, users, upsertProperty, toast } = useStore();
   const { navigate } = useRouter();
   const p = properties.find((x) => x.id === id);
@@ -158,6 +167,7 @@ export function PropertyDetail({ id, onNewIssue }: { id: number; onNewIssue: (d:
     }
   };
   const related = issues.filter((i) => i.property_id === p.id);
+  const cur = TABS.some((t) => t.key === tab) ? tab : "";
   const locked = p.site_ref && !p.site_ref.startsWith("sheets_crm-") ? parseLocked(p) : [];
 
   return (
@@ -168,40 +178,54 @@ export function PropertyDetail({ id, onNewIssue }: { id: number; onNewIssue: (d:
         </button>
         <span className="muted">Kohteet › K-{p.id}</span>
         <span className="spacer" />
-        <button className="btn" onClick={() => navigate(`/raportit/kohteet/${p.id}`)}><Icon name="chart" size={14} />Raportti</button>
+        <button className="btn btn-primary" onClick={() => window.dispatchEvent(new Event("kirjaa:avaa"))}><Icon name="plus" size={14} />Kirjaa</button>
         {p.drive_url && <a className="btn" href={p.drive_url} target="_blank" rel="noreferrer"><Icon name="folder" size={14} />Kuvat ja dokumentit</a>}
       </header>
-      <div className="detail-body">
+      <div className={`detail-body ${cur ? "pd-subtab" : ""}`}>
         <div className="detail-titlebox">
           <input className="detail-title" value={title} onChange={(e) => setTitle(e.target.value)}
             onBlur={() => title.trim() && title !== p.title && save({ title })}
             onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()} />
-          <textarea className="detail-desc" placeholder="Kohteen kuvaus ja muistiinpanot…" value={desc}
+          {cur === "" && <textarea className="detail-desc" placeholder="Kohteen kuvaus ja muistiinpanot…" value={desc}
             rows={Math.max(3, desc.split("\n").length + 1)} onChange={(e) => setDesc(e.target.value)}
-            onBlur={() => desc !== (p.description ?? "") && save({ description: desc })} />
+            onBlur={() => desc !== (p.description ?? "") && save({ description: desc })} />}
+          <nav className="tabs tabs-scroll pd-tabs" aria-label="Kohteen tiedot">
+            {TABS.map((t) => (
+              <Link key={t.key} to={t.key ? `/kohteet/${p.id}/${t.key}` : `/kohteet/${p.id}`} className={`tab ${cur === t.key ? "tab-active" : ""}`}>{t.label}</Link>
+            ))}
+          </nav>
         </div>
         <main className="detail-main">
-          {p.image_url && <img className="detail-cover" src={p.image_url} alt="" loading="lazy" />}
-          <WebsiteBox p={p} save={save} />
-          <ViewsChart propertyId={p.id} total={p.views_total ?? 0} week={p.views_7d ?? 0} />
-          <PropertyProfitBox propertyId={p.id} />
-          <PropertyInterest propertyId={p.id} />
-          <PropertyCallList propertyId={p.id} />
-          <PropertySales propertyId={p.id} />
-          <PropertyAlertsBox propertyId={p.id} />
-          <section>
-            <div className="section-head">
-              <h3 className="section-title">Tehtävät</h3>
-              <button className="btn btn-small" onClick={() => onNewIssue({ property_id: p.id })}><Icon name="plus" size={12} />Lisää</button>
-            </div>
-            <IssueList issues={related} />
-          </section>
-          <PropertyDrive propertyId={p.id} driveUrl={p.drive_url} />
-          <PropertyMarketing propertyId={p.id} />
-          <PropertyAdsCard propertyId={p.id} />
-          <PropertySellerReport propertyId={p.id} />
-          <PropertyContracts propertyId={p.id} />
-          <Timeline entityType="property" entityId={p.id} refreshKey={p.updated_at} />
+          {cur === "" && <>
+            {p.image_url && <img className="detail-cover" src={p.image_url} alt="" loading="lazy" />}
+            <WebsiteBox p={p} save={save} />
+            <ViewsChart propertyId={p.id} total={p.views_total ?? 0} week={p.views_7d ?? 0} />
+            <section>
+              <div className="section-head">
+                <h3 className="section-title">Tehtävät</h3>
+                <button className="btn btn-small" onClick={() => onNewIssue({ property_id: p.id })}><Icon name="plus" size={12} />Lisää</button>
+              </div>
+              <IssueList issues={related} />
+            </section>
+          </>}
+          {cur === "ostajat" && <>
+            <PropertyInterest propertyId={p.id} />
+            <PropertySales propertyId={p.id} />
+            <PropertyCallList propertyId={p.id} />
+            <PropertyAlertsBox propertyId={p.id} />
+          </>}
+          {cur === "markkinointi" && <>
+            <PropertyMarketing propertyId={p.id} />
+            <PropertyAdsCard propertyId={p.id} />
+            <PropertySellerReport propertyId={p.id} />
+            <Link to={`/raportit/kohteet/${p.id}`} className="pd-report-link"><Icon name="chart" size={14} />Kohteen koko raportti: katselut, yhteydenotot ja lähteet →</Link>
+          </>}
+          {cur === "talous" && <PropertyProfitBox propertyId={p.id} />}
+          {cur === "asiakirjat" && <>
+            <PropertyDrive propertyId={p.id} driveUrl={p.drive_url} />
+            <PropertyContracts propertyId={p.id} />
+          </>}
+          {cur === "historia" && <Timeline entityType="property" entityId={p.id} refreshKey={p.updated_at} />}
         </main>
         <aside className="detail-side">
           <div className="prop">

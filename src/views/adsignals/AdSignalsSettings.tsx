@@ -199,7 +199,7 @@ export function AdSignalsSettingsPage() {
           </table>
         </div>
         <p className="as-muted" style={{ margin: 0 }}>
-          Vanhoja ostajia saa lisää kohdasta <Link to="/myynti/ostajat">Myynti → Ostajat → Tuo vanhat kaupat</Link>. Alustat tarvitsevat yleensä vähintään 100 tunnistettua henkilöä, ennen kuin yleisön pohjalta voi hakea samankaltaisia.
+          Vanhoja ostajia saa lisää kohdasta <Link to="/asiakkaat/ostaneet">Asiakkaat → Ostaneet → Tuo vanhat kaupat</Link>. Alustat tarvitsevat yleensä vähintään 100 tunnistettua henkilöä, ennen kuin yleisön pohjalta voi hakea samankaltaisia.
         </p>
       </section>
 
@@ -248,7 +248,7 @@ export function AdSignalsSettingsPage() {
             </span>
           )}
           <Steps open={!g.customer_id} items={[
-            <>Tämä käyttää samaa Googlen palvelutiliä kuin Drive. {s.env.google_key_set ? <>Palvelutilin osoite: {sa ? <CopyCode text={sa} /> : "–"}</> : <>Avain puuttuu: {VARS_STEP} lisää <code>GOOGLE_SERVICE_ACCOUNT_JSON</code> (Secret), ohje sivulla Myynti → Asiakirjat.</>}</>,
+            <>Tämä käyttää samaa Googlen palvelutiliä kuin Drive. {s.env.google_key_set ? <>Palvelutilin osoite: {sa ? <CopyCode text={sa} /> : "–"}</> : <>Avain puuttuu: {VARS_STEP} lisää <code>GOOGLE_SERVICE_ACCOUNT_JSON</code> (Secret), ohje sivulla Asetukset → Google Drive.</>}</>,
             <>Ota käyttöön <a href={`https://console.cloud.google.com/apis/library/datamanager.googleapis.com?project=${GCP}`} target="_blank" rel="noreferrer">Data Manager API</a> projektissa {GCP} (paina <b>Enable</b>). Avaa sitten <a href={`https://console.cloud.google.com/iam-admin/iam?project=${GCP}`} target="_blank" rel="noreferrer">IAM</a>, paina <b>Grant access</b>, liitä palvelutilin osoite ja anna rooli <b>Service Usage Consumer</b>.</>,
             <>Google Adsissa: <b>Järjestelmänvalvoja → Käyttöoikeudet ja suojaus → Käyttäjät → +</b>. Liitä palvelutilin osoite, käyttöoikeudeksi <b>Vakio</b> (Standard), ja paina <b>Lisää tili</b>.</>,
             <>Tee neljä konversiotoimintoa: <b>Tavoitteet → Konversiot → Yhteenveto → + Uusi konversiotoiminto → Tuo</b> ja valitse manuaalinen tuonti klikkauksista (API tai lataukset). Nimet esim. <i>CRM yhteydenotto</i>, <i>CRM näyttö</i>, <i>CRM tarjous</i>, <i>CRM kauppa</i>. Merkitse ne aluksi <b>toissijaisiksi</b>, jotta nykyiset kampanjat eivät muutu heti.</>,

@@ -1,0 +1,109 @@
+/* Selkeytetty rakenne: viisi pääkohtaa + Lisää, osioiden välilehdet, Tänään-sivu ja Kirjaa-ikkuna. */
+
+/* Sivupalkki */
+.nav-sep { height: 1px; background: rgba(255,255,255,.12); margin: 8px 6px; }
+.nav-count-quiet { color: rgba(255,255,255,.55); }
+
+/* Linkkinä toimivat välilehdet näyttävät samalta kuin napit */
+a.tab { display: inline-flex; align-items: center; gap: 6px; text-decoration: none; }
+a.tab:hover { color: var(--text); }
+a.tab.tab-active:hover { color: var(--on-accent); }
+
+/* Pääosion runko: otsikko + osion näkymät; upotetun näkymän oma otsikkorivi on toissijainen suodatinrivi */
+.shell-count { font-size: 11px; font-weight: 700; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; display: inline-grid; place-items: center; background: #e8742a; color: #fff; }
+.shell-actions { margin-left: auto; display: flex; gap: 8px; align-items: center; }
+.shell-body > .page-head, .shell-body > * > .page-head, .shell-body > .ideas-page > .page-head { position: static; min-height: 0; padding: 10px 24px; background: transparent; backdrop-filter: none; }
+.shell-body > .page-head:not(:has(> :not(h1))) { display: none; }
+.shell-body .page-head > h1 { display: none; }
+.shell-body > .sl-page, .shell-body > .sg-page { padding-top: 4px; }
+.embed-nohead > .page-head { display: none; }
+
+/* Tänään */
+.today { gap: 22px; }
+.today-greet { margin: 0; color: var(--text-2); font-size: 15px; }
+.today-greet::first-letter { text-transform: uppercase; }
+.today-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.today-kpis .stat-card { padding: 10px 12px; }
+.today-due { display: flex; flex-direction: column; border-bottom: 1px solid var(--border); }
+.today-due:last-child { border-bottom: 0; }
+.today-due .lead-mini { border-bottom: 0; }
+.today-due > .small { padding: 0 12px 8px 30px; }
+.today-late { color: #c8371e; font-weight: 600; }
+.today-h2 { font-size: 15px; font-weight: 700; color: var(--accent); margin: 18px 24px 4px; }
+
+/* Lisää */
+.more-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 10px; max-width: 1000px; }
+.more-item { display: grid; grid-template-columns: 36px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); color: var(--text); text-decoration: none; }
+.more-item:hover { border-color: var(--border-strong); }
+.more-icon { width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; background: var(--bg-2); color: var(--accent); }
+.more-text { display: flex; flex-direction: column; gap: 2px; }
+.more-mobile { display: none; }
+.more-me { grid-column: 1 / -1; padding: 8px 2px; }
+
+/* Kohteen välilehdet */
+.pd-tabs { margin: -4px 0 -6px; padding-bottom: 2px; }
+.pd-report-link { display: flex; align-items: center; gap: 8px; padding: 12px 14px; border: 1px dashed var(--border-strong); border-radius: var(--radius); color: var(--accent); font-weight: 600; text-decoration: none; }
+
+/* Raporttien ja markkinoinnin alanäkymät */
+.rp-subtabs { display: flex; gap: 2px; padding: 10px 24px 0; border-bottom: 1px solid var(--border); overflow-x: auto; scrollbar-width: none; }
+.rp-subtab { border: 0; background: transparent; padding: 8px 12px; font-size: 13px; font-weight: 600; color: var(--muted); border-bottom: 2px solid transparent; cursor: pointer; white-space: nowrap; }
+.rp-subtab.on { color: var(--accent); border-bottom-color: var(--accent); }
+.rp-embed { margin: 0 -24px; }
+
+/* Kirjaa-ikkuna */
+.ql-choices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; padding: 4px 16px 16px; }
+.ql-choice { display: grid; grid-template-columns: 36px minmax(0, 1fr); gap: 10px; align-items: center; text-align: left; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); color: var(--text); cursor: pointer; }
+.ql-choice:hover { border-color: var(--accent); }
+.ql-choice b { display: block; font-size: 14px; }
+.ql-choice .small { display: block; }
+.ql-icon { width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; background: var(--bg-2); color: var(--accent); }
+.ql-form { gap: 12px; }
+.ql-picked { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-radius: var(--radius); background: var(--bg-2); }
+.ql-search { display: flex; flex-direction: column; gap: 6px; }
+.ql-search input { height: 40px; font-size: 16px; }
+.ql-results { display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
+.ql-result { display: flex; justify-content: space-between; gap: 10px; padding: 9px 12px; border: 0; border-bottom: 1px solid var(--border); background: var(--panel); color: var(--text); text-align: left; cursor: pointer; }
+.ql-result:last-child { border-bottom: 0; }
+.ql-result:hover { background: var(--hover); }
+.ql-kinds { display: flex; flex-wrap: wrap; gap: 6px; }
+.ql-kind { height: 34px; padding: 0 14px; border-radius: 17px; border: 1px solid var(--border-strong); background: transparent; color: var(--text); font-weight: 600; cursor: pointer; }
+.ql-kind.on { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.ql-quick { display: flex; gap: 6px; margin-top: -4px; }
+.ql-quick .chip { cursor: pointer; }
+
+/* Puhelin */
+@media (max-width: 860px) {
+  .more-mobile { display: grid; }
+  .more-grid { grid-template-columns: minmax(0, 1fr); }
+  .today-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .shell-body > .page-head, .shell-body > * > .page-head { padding: 8px 16px; }
+  .shell-actions { margin-left: 0; width: 100%; }
+  .rp-subtabs { padding: 6px 16px 0; }
+  .rp-embed { margin: 0 -16px; }
+  .today-h2 { margin: 16px 16px 4px; }
+  .ql-choices { grid-template-columns: minmax(0, 1fr); }
+  .tabbar-item { position: relative; text-decoration: none; }
+  .tabbar-plus-btn { width: 44px; height: 44px; margin-top: -18px; border-radius: 50%; display: grid; place-items: center; background: var(--accent); color: var(--on-accent); box-shadow: 0 6px 18px rgba(6,64,43,.35); }
+  .tabbar-plus { color: var(--accent); font-weight: 600; }
+  .tabbar-badge { position: absolute; top: 4px; left: calc(50% + 6px); min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; background: #e8742a; color: #fff; font-size: 10px; font-weight: 700; display: grid; place-items: center; }
+}
+
+/* Tänään-sivun puhelut ilman sivun omia reunuksia */
+.content .today .calls { padding: 0; max-width: none; }
+.pd-tabs { margin: 6px 0 0; }
+@media (max-width: 860px) {
+  .pd-subtab .detail-side { display: none; }
+}
+
+/* Asiakkaan kiinnostukset */
+.lc-list { display: flex; flex-direction: column; gap: 8px; }
+.lc-card { border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; }
+.lc-late { border-color: #e8a28d; }
+.lc-top { display: flex; align-items: center; gap: 8px; }
+.lc-title { font-weight: 600; color: var(--text); }
+.lc-msg { color: var(--text-2); }
+.lc-fields { display: grid; grid-template-columns: 150px minmax(0, 1fr) 150px; gap: 8px; }
+.lc-fields label { display: flex; flex-direction: column; gap: 3px; color: var(--muted); }
+.lc-fields input, .lc-fields select { height: 32px; }
+.lc-more { align-self: flex-start; }
+@media (max-width: 600px) { .lc-fields { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .lc-next { grid-column: 1 / -1; grid-row: 1; } }

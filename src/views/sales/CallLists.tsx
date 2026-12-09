@@ -293,18 +293,18 @@ export function CallListsTab() {
 }
 
 /** Etusivu: soitettavat tänään omista kohteista. */
-export function CallListsHome() {
-  const { data, reload } = useApiData<CallListsData>("/sales/calllists?scope=me");
+export function CallListsHome({ scope = "me" }: { scope?: "me" | "all" }) {
+  const { data, reload } = useApiData<CallListsData>(`/sales/calllists?scope=${scope}`);
   if (!data || !data.counts.due) return null;
   const lists = data.lists.filter((l) => l.counts.due > 0);
   return (
     <section className="cl-home">
       <div className="section-head">
         <h3 className="section-title">Soittolista ({data.counts.due})</h3>
-        <Link to="/myynti/soittolista" className="prop-link">Kaikki soittolistat →</Link>
+        <Link to="/tanaan/soittolistat" className="prop-link">Kaikki soittolistat →</Link>
       </div>
       {lists.slice(0, 2).map((l) => <CallListCard key={l.id} list={l} onChange={reload} limit={3} />)}
-      {lists.length > 2 && <Link to="/myynti/soittolista" className="sl-link small">+ {lists.length - 2} muuta listaa</Link>}
+      {lists.length > 2 && <Link to="/tanaan/soittolistat" className="sl-link small">+ {lists.length - 2} muuta listaa</Link>}
     </section>
   );
 }

@@ -32,7 +32,7 @@ export function PipelineTab() {
       </Section>
 
       <div className="rp-two">
-        <Section title="Avoimet liidit nyt" action={<Link to="/liidit" className="rp-more">Liidit →</Link>}>
+        <Section title="Avoimet liidit nyt" action={<Link to="/asiakkaat/putki" className="rp-more">Liidit →</Link>}>
           <div className="rp-card">
             <BarList rows={d.funnel.filter((f) => f.stage !== "kauppa").map((f) => ({ key: f.stage, label: LEAD_STAGE_LABELS[f.stage], value: f.now_in }))}
               empty="Ei avoimia liidejä." />

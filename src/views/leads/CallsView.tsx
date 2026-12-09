@@ -17,7 +17,7 @@ function clock(iso: string) {
   return today ? `Tänään ${t}` : `${d.toLocaleDateString("fi-FI", { day: "numeric", month: "numeric" })} ${t}`;
 }
 
-function HandleCallModal({ call, onClose, onDone }: { call: CallItem; onClose: () => void; onDone: (leadId: number) => void }) {
+export function HandleCallModal({ call, onClose, onDone }: { call: CallItem; onClose: () => void; onDone: (leadId: number) => void }) {
   const { properties, toast } = useStore();
   const [mode, setMode] = useState<"existing" | "new">(call.contact ? "existing" : "new");
   const [picked, setPicked] = useState<{ id: number; name: string | null; phone: string | null; email: string | null } | null>(call.contact);
@@ -120,7 +120,7 @@ function HandleCallModal({ call, onClose, onDone }: { call: CallItem; onClose: (
   );
 }
 
-function CallCard({ call, onHandle, onSkip }: { call: CallItem; onHandle: () => void; onSkip: () => void }) {
+export function CallCard({ call, onHandle, onSkip }: { call: CallItem; onHandle: () => void; onSkip: () => void }) {
   const { userName } = useStore();
   const known = call.contact;
   return (

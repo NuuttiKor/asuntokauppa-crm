@@ -17,7 +17,7 @@ export function HotLeads() {
       <section>
         <div className="section-head">
           <h3 className="section-title">Kuumimmat liidit</h3>
-          <Link to="/liidit" className="prop-link">Kaikki liidit →</Link>
+          <Link to="/asiakkaat/putki" className="prop-link">Kaikki liidit →</Link>
         </div>
         {data && data.length > 0 ? (
           <div className="mini-list">{data.map((l) => <LeadMiniRow key={l.id} lead={l} />)}</div>
@@ -29,7 +29,7 @@ export function HotLeads() {
         <section>
           <div className="section-head">
             <h3 className="section-title">Lämpimät henkilöt ilman liidiä</h3>
-            <Link to="/henkilot" className="prop-link">Kaikki henkilöt →</Link>
+            <Link to="/asiakkaat" className="prop-link">Kaikki henkilöt →</Link>
           </div>
           <div className="mini-list">
             {warmPeople.map((c) => (

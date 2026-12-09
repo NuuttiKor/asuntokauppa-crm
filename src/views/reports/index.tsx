@@ -17,15 +17,25 @@ import { PropertiesTab } from "./PropertiesReport";
 import { PropertyReportView } from "./PropertyReport";
 import { TeamTab } from "./TeamReport";
 import { DemandTab, ProfitTab } from "../profit";
+import { DealsTab, ResultTab } from "../sales";
+import { RoleSummary } from "../../components/RoleSummary";
 
+// Päävälilehdet; Myynti ja Kohteet jakautuvat alanäkymiin. Vanhat osoitteet (/raportit/putki, /tiimi,
+// /kannattavuus) toimivat edelleen ja avaavat oikean alanäkymän.
 const TABS = [
-  { key: "", label: "Yleiskuva" },
-  { key: "lahteet", label: "Lähteet" },
-  { key: "putki", label: "Myyntiputki" },
-  { key: "kohteet", label: "Kohteet" },
-  { key: "tiimi", label: "Tiimi" },
-  { key: "kannattavuus", label: "Kannattavuus" },
-  { key: "kysynta", label: "Kysyntä" },
+  { key: "", label: "Yleiskuva", subs: [] },
+  { key: "lahteet", label: "Lähteet", subs: [] },
+  { key: "myynti", label: "Myynti", subs: [
+    { key: "myynti", label: "Tulos ja ennuste" },
+    { key: "putki", label: "Myyntiputki" },
+    { key: "tiimi", label: "Tiimi" },
+    { key: "kaupat", label: "Kaupat" },
+  ] },
+  { key: "kohteet", label: "Kohteet", subs: [
+    { key: "kohteet", label: "Katselut ja yhteydenotot" },
+    { key: "kannattavuus", label: "Kannattavuus" },
+  ] },
+  { key: "kysynta", label: "Kysyntä", subs: [] },
 ] as const;
 
 export function ReportsRoutes({ path }: { path: string }) {
@@ -37,7 +47,9 @@ export function ReportsRoutes({ path }: { path: string }) {
 
 function ReportsView({ tab }: { tab: string }) {
   const { navigate } = useRouter();
-  const current = TABS.find((t) => t.key === tab) ?? TABS[0];
+  const current = TABS.find((t) => t.key === tab || t.subs.some((s) => s.key === tab)) ?? TABS[0];
+  const sub = current.subs.length ? (current.subs.find((s) => s.key === tab) ?? current.subs[0]).key : current.key;
+  const noPeriod = ["kannattavuus", "kysynta", "myynti", "kaupat"].includes(sub);
   return (
     <>
       <header className="page-head rp-head">
@@ -48,16 +60,26 @@ function ReportsView({ tab }: { tab: string }) {
               onClick={() => navigate(t.key ? `/raportit/${t.key}` : "/raportit")}>{t.label}</button>
           ))}
         </div>
-        {current.key !== "kannattavuus" && current.key !== "kysynta" && <PeriodPicker />}
+        {!noPeriod && <PeriodPicker />}
       </header>
+      {current.subs.length > 0 && (
+        <div className="rp-subtabs" role="tablist">
+          {current.subs.map((s) => (
+            <button key={s.key} role="tab" aria-selected={sub === s.key} className={`rp-subtab ${sub === s.key ? "on" : ""}`}
+              onClick={() => navigate(`/raportit/${s.key}`)}>{s.label}</button>
+          ))}
+        </div>
+      )}
       <div className="rp-page">
-        {current.key === "" && <OverviewTab />}
-        {current.key === "lahteet" && <SourcesTab />}
-        {current.key === "putki" && <PipelineTab />}
-        {current.key === "kohteet" && <PropertiesTab />}
-        {current.key === "tiimi" && <TeamTab />}
-        {current.key === "kannattavuus" && <ProfitTab />}
-        {current.key === "kysynta" && <DemandTab />}
+        {sub === "" && <><RoleSummary /><OverviewTab /></>}
+        {sub === "lahteet" && <SourcesTab />}
+        {sub === "myynti" && <div className="sl-page rp-embed"><ResultTab /></div>}
+        {sub === "putki" && <PipelineTab />}
+        {sub === "tiimi" && <TeamTab />}
+        {sub === "kaupat" && <div className="sl-page rp-embed"><DealsTab /></div>}
+        {sub === "kohteet" && <PropertiesTab />}
+        {sub === "kannattavuus" && <ProfitTab />}
+        {sub === "kysynta" && <DemandTab />}
       </div>
     </>
   );
@@ -101,7 +123,7 @@ function OverviewTab() {
       <div className="rp-kpis">
         <KpiCard label="Yhteydenotot" value={num(k.contacts_total.value)} k={k.contacts_total} hint="lomakkeet, puhelut, sähköpostit" to="/raportit/lahteet" />
         <KpiCard label="Kiinnostuksen merkit" value={num(k.interest.value)} k={k.interest} hint="lataukset, hakuvahdit, uutiskirjeet" to="/raportit/lahteet" />
-        <KpiCard label="Puhelinklikkaukset" value={num(k.calls.value)} k={k.calls} to="/puhelut" />
+        <KpiCard label="Puhelinklikkaukset" value={num(k.calls.value)} k={k.calls} to="/asiakkaat/puhelut" />
         <KpiCard label="Näytöt" value={num(k.showings.value)} k={k.showings} hint="liidi edennyt näyttöön" to="/raportit/putki" />
         <KpiCard label="Tarjoukset" value={num(k.offers.value)} k={k.offers} to="/raportit/putki" />
         <KpiCard label="Kaupat" value={num(k.deals.value)} k={k.deals} to="/raportit/putki" />
@@ -112,7 +134,7 @@ function OverviewTab() {
         <KpiCard label="Hinta / yhteydenotto" value={eur(k.cpl.value)} k={k.cpl} invert hint="maksetut kanavat" to="/raportit/lahteet" />
         <KpiCard label="Ostajasta näyttöön" value={pctFmt(k.lead_to_showing.value)} k={k.lead_to_showing} unit="abs" />
         <KpiCard label="Vasteaika" value={hoursFmt(k.response_hours.value)} k={k.response_hours} invert unit="abs" hint="sivustoliidiin, mediaani" to="/raportit/tiimi" />
-        <KpiCard label="Avoimet liidit" value={num(k.open_leads.value)} hint={k.stale_leads.value ? `${k.stale_leads.value} ei päivitetty 7 pv` : "kaikki ajan tasalla"} to="/liidit" />
+        <KpiCard label="Avoimet liidit" value={num(k.open_leads.value)} hint={k.stale_leads.value ? `${k.stale_leads.value} ei päivitetty 7 pv` : "kaikki ajan tasalla"} to="/asiakkaat/putki" />
       </div>
 
       <Targets targets={d.targets} />

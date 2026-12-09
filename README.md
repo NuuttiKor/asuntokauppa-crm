@@ -19,7 +19,8 @@ Cloudflare Access (kirjautuminen Google-tunnuksilla), React + Vite (käyttöliit
   Ylläpitäjä voi merkitä pohjan juristin tarkistamaksi; tekstin muuttaminen poistaa merkinnän. Henkilötunnukset
   eivät näy tapahtumalokissa.
 - **Tiimi**: roolit johto / markkinointi / myynti. Ensimmäinen kirjautuja on ylläpitäjä.
-- **Pikanäppäimet**: `⌘K` haku ja komennot, `C` uusi tehtävä, `G` + `H/T/K/M/A` siirtyminen.
+- **Rakenne**: päävalikossa Tänään (työlista), Asiakkaat, Kohteet, Markkinointi ja Raportit; harvemmin tarvittavat Lisää-sivulla. Kirjaa-nappi (`N`) kirjaa puhelun, näytön, tarjouksen, kaupan tai muun yhdestä paikasta. Vanhat osoitteet ohjataan uusiin.
+- **Pikanäppäimet**: `⌘K` haku ja komennot, `N` kirjaa, `C` uusi tehtävä, `G` + `H/E/K/M/R/T/A` siirtyminen.
 - **Mobiili**: alapalkki, pikalisäyspainike, voi lisätä kotinäytölle sovelluksena.
 
 ## Markkinoinnin tilannekuva (vaihe 3)

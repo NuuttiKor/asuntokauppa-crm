@@ -7,7 +7,7 @@ import { useApiData, type ContactItem } from "../leadsStore";
 
 type Cmd = { id: string; label: string; hint?: string; icon: React.ReactNode; run: () => void };
 
-export function CommandPalette({ onClose, onNewIssue, onNewProperty, onNewLead }: { onClose: () => void; onNewIssue: () => void; onNewProperty: () => void; onNewLead?: () => void }) {
+export function CommandPalette({ onClose, onNewIssue, onNewProperty, onNewLead, onQuickLog }: { onClose: () => void; onNewIssue: () => void; onNewProperty: () => void; onNewLead?: () => void; onQuickLog?: () => void }) {
   const { issues, properties } = useStore();
   const contacts = useApiData<ContactItem[]>("/contacts").data ?? [];
   const { navigate } = useRouter();
@@ -17,21 +17,29 @@ export function CommandPalette({ onClose, onNewIssue, onNewProperty, onNewLead }
   const cmds = useMemo<Cmd[]>(() => {
     const go = (to: string) => () => { navigate(to); onClose(); };
     const base: Cmd[] = [
+      ...(onQuickLog ? [{ id: "quick-log", label: "Kirjaa (puhelu, näyttö, tarjous…)", hint: "N", icon: <Icon name="plus" size={14} />, run: () => { onClose(); onQuickLog(); } }] : []),
       { id: "new-issue", label: "Uusi tehtävä", hint: "C", icon: <Icon name="plus" size={14} />, run: () => { onClose(); onNewIssue(); } },
       { id: "new-prop", label: "Uusi kohde", icon: <Icon name="plus" size={14} />, run: () => { onClose(); onNewProperty(); } },
-      ...(onNewLead ? [{ id: "new-lead", label: "Uusi liidi", icon: <Icon name="plus" size={14} />, run: () => { onClose(); onNewLead(); } }] : []),
-      { id: "home", label: "Etusivu", hint: "G H", icon: <Icon name="home" size={14} />, run: go("/") },
-      { id: "leads", label: "Liidit", hint: "G L", icon: <LIcon name="leads" size={14} />, run: go("/liidit") },
-      { id: "calls", label: "Puhelut", hint: "G P", icon: <LIcon name="phone" size={14} />, run: go("/puhelut") },
-      { id: "contacts", label: "Henkilöt", hint: "G E", icon: <LIcon name="people" size={14} />, run: go("/henkilot") },
-      { id: "issues", label: "Tehtävät", hint: "G T", icon: <Icon name="issues" size={14} />, run: go("/tehtavat") },
+      ...(onNewLead ? [{ id: "new-lead", label: "Uusi asiakas (liidi)", icon: <Icon name="plus" size={14} />, run: () => { onClose(); onNewLead(); } }] : []),
+      { id: "home", label: "Tänään", hint: "G H", icon: <Icon name="home" size={14} />, run: go("/") },
+      { id: "reminders", label: "Muistutukset", icon: <Icon name="calendar" size={14} />, run: go("/tanaan/muistutukset") },
+      { id: "calllists", label: "Soittolistat", icon: <LIcon name="phone" size={14} />, run: go("/tanaan/soittolistat") },
+      { id: "showings", label: "Näytöt ja tarjoukset", icon: <Icon name="calendar" size={14} />, run: go("/tanaan/naytot") },
+      { id: "contacts", label: "Asiakkaat: henkilöt", hint: "G E", icon: <LIcon name="people" size={14} />, run: go("/asiakkaat") },
+      { id: "leads", label: "Asiakkaat: myyntiputki (liidit)", hint: "G L", icon: <LIcon name="leads" size={14} />, run: go("/asiakkaat/putki") },
+      { id: "calls", label: "Asiakkaat: puhelut", hint: "G P", icon: <LIcon name="phone" size={14} />, run: go("/asiakkaat/puhelut") },
+      { id: "buyers", label: "Asiakkaat: ostaneet", icon: <LIcon name="people" size={14} />, run: go("/asiakkaat/ostaneet") },
+      { id: "alerts", label: "Asiakkaat: hakuvahdit", icon: <LIcon name="people" size={14} />, run: go("/asiakkaat/hakuvahdit") },
       { id: "props", label: "Kohteet", hint: "G K", icon: <Icon name="building" size={14} />, run: go("/kohteet") },
+      { id: "marketing", label: "Markkinointi", hint: "G M", icon: <Icon name="megaphone" size={14} />, run: go("/markkinointi") },
       { id: "reports", label: "Raportit", hint: "G R", icon: <Icon name="chart" size={14} />, run: go("/raportit") },
-      { id: "sales", label: "Myynti: tulos ja ennuste", hint: "G S", icon: <Icon name="key" size={14} />, run: go("/myynti") },
-      { id: "showings", label: "Näytöt", icon: <Icon name="calendar" size={14} />, run: go("/myynti/naytot") },
+      { id: "sales", label: "Raportit: myynti, tulos ja ennuste", hint: "G S", icon: <Icon name="key" size={14} />, run: go("/raportit/myynti") },
+      { id: "issues", label: "Tehtävät", hint: "G T", icon: <Icon name="issues" size={14} />, run: go("/tehtavat") },
+      { id: "contracts", label: "Kauppakirjat", icon: <Icon name="doc" size={14} />, run: go("/kauppakirjat") },
       { id: "ideas", label: "Ideapankki", hint: "G I", icon: <Icon name="bulb" size={14} />, run: go("/ideat") },
-      { id: "activity", label: "Toiminta", icon: <Icon name="activity" size={14} />, run: go("/toiminta") },
-      { id: "team", label: "Tiimi", icon: <Icon name="team" size={14} />, run: go("/tiimi") },
+      { id: "activity", label: "Tapahtumaloki", hint: "G A", icon: <Icon name="activity" size={14} />, run: go("/toiminta") },
+      { id: "team", label: "Tiimi", icon: <Icon name="team" size={14} />, run: go("/asetukset/tiimi") },
+      { id: "settings", label: "Asetukset", icon: <Icon name="link" size={14} />, run: go("/asetukset") },
     ];
     const s = q.trim().toLowerCase();
     if (!s) return base;
@@ -45,7 +53,7 @@ export function CommandPalette({ onClose, onNewIssue, onNewProperty, onNewLead }
       ...contacts.filter((c) => [c.name, c.email].some((v) => v?.toLowerCase().includes(s)) || (digits.length >= 3 && !!c.phone?.includes(digits))).slice(0, 8)
         .map((c) => ({ id: `h${c.id}`, label: c.name || c.email || fmtPhone(c.phone), hint: fmtPhone(c.phone) || c.email || "", icon: <LIcon name="people" size={14} />, run: go(`/henkilot/${c.id}`) })),
     ];
-  }, [q, issues, properties, contacts, navigate, onClose, onNewIssue, onNewProperty, onNewLead]);
+  }, [q, issues, properties, contacts, navigate, onClose, onNewIssue, onNewProperty, onNewLead, onQuickLog]);
 
   useEffect(() => setSel(0), [q]);
 
