@@ -9,6 +9,7 @@ import { ingestTokenOk } from "./security";
 import type { Context, Next } from "hono";
 import type { User } from "../shared/constants";
 import {
+  LEAD_INTENTS, formIntent, formLabel,
   CONTACT_KINDS, LEAD_STAGES,
   type ContactHeat, type IngestEvent, type IngestLead, type LeadScore,
 } from "../shared/leads";
@@ -435,12 +436,17 @@ leadRoutes.post("/ingest/lead", requireIngestToken, async (c) => {
     ]);
   }
 
-  const title = property ? `Yhteydenotto: ${property.title}` : `Yhteydenotto: ${clip(b.form, 80) ?? "sivusto"}`;
+  // Lomakkeen tunniste ratkaisee, onko kyse yhteydenotosta vai kiinnostuksen merkistä (esim. asiakirjan lataus).
+  const form = typeof b.form === "string" && /^[a-z0-9_-]{1,64}$/.test(b.form) ? b.form : null;
+  const intent = formIntent(form);
+  const title = intent === "kiinnostus"
+    ? `${formLabel(form)}${property ? `: ${property.title}` : ""}`
+    : property ? `Yhteydenotto: ${property.title}` : formLabel(form) ?? "Yhteydenotto: sivusto";
   const lead = await db.prepare(
-    `INSERT INTO leads (contact_id, property_id, stage, source, title, message, owner_id, utm, created_by)
-     VALUES (?, ?, 'uusi', ?, ?, ?, ?, ?, NULL) RETURNING id`,
-  ).bind(contact.id, property?.id ?? null, source, title, clip(b.message, 5000), property?.owner_id ?? null,
-    utm ? JSON.stringify(utm) : null).first<{ id: number }>();
+    `INSERT INTO leads (contact_id, property_id, stage, source, title, message, owner_id, utm, created_by, intent, form)
+     VALUES (?, ?, 'uusi', ?, ?, ?, ?, ?, NULL, ?, ?) RETURNING id`,
+  ).bind(contact.id, property?.id ?? null, source, clip(title, 200), clip(b.message, 5000), property?.owner_id ?? null,
+    utm ? JSON.stringify(utm) : null, intent, form).first<{ id: number }>();
   await logActivity(db, null, "lead", lead!.id, "created");
 
   if (contact.changed) background(c, () => onContactSaved(hookEnv(c), contact.id));
@@ -681,11 +687,12 @@ leadRoutes.get("/contacts/:id/timeline", async (c) => c.json(await visitorTimeli
 
 const LEAD_FIELDS = [
   "contact_id", "property_id", "stage", "source", "title", "message", "owner_id",
-  "lost_reason", "next_action", "next_action_date",
+  "lost_reason", "next_action", "next_action_date", "intent",
 ] as const;
 
 function validateLead(patch: Record<string, unknown>) {
   if ("stage" in patch && !LEAD_STAGES.includes(patch.stage as never)) throw new HttpError(400, "Tuntematon vaihe");
+  if ("intent" in patch && !LEAD_INTENTS.includes(patch.intent as never)) throw new HttpError(400, "Tuntematon liidin tyyppi");
   if ("source" in patch) {
     const s = clip(patch.source, 30);
     if (!s || !/^[a-z0-9_-]+$/.test(s)) throw new HttpError(400, "Tuntematon lähde");

@@ -7,7 +7,7 @@ import { Timeline } from "../../components/Timeline";
 import { Icon } from "../../components/icons";
 import { Avatar, EmptyState, fmtDate } from "../../components/ui";
 import { bumpLeads, useApiData, type LeadItem, type TimelineEvent } from "../../leadsStore";
-import { LEAD_SOURCES, LEAD_SOURCE_LABELS, LEAD_STAGES, LEAD_STAGE_LABELS, type LeadStage } from "../../../shared/leads";
+import { LEAD_INTENTS, LEAD_INTENT_HELP, LEAD_INTENT_LABELS, LEAD_SOURCES, formLabel, LEAD_SOURCE_LABELS, LEAD_STAGES, LEAD_STAGE_LABELS, type LeadIntent, type LeadStage } from "../../../shared/leads";
 import { ContactActions, LIcon, ScoreCard, VisitorTimeline, fmtPhone, leadName } from "./common";
 import { changeStage } from "./LeadsView";
 import { BuyerProfileBox, MatchingProperties, PersonSales } from "../sales";
@@ -142,6 +142,21 @@ export function LeadDetail({ id }: { id: number }) {
               </select>
             </label>
           </div>
+          <div className="prop">
+            <span className="prop-label" title={LEAD_INTENT_HELP[(lead.intent ?? "yhteydenotto") as LeadIntent]}>Tyyppi</span>
+            <label className="prop-value">
+              <LIcon name="leads" size={14} />
+              <select value={lead.intent ?? "yhteydenotto"} onChange={(e) => save({ intent: e.target.value as LeadIntent })}>
+                {LEAD_INTENTS.map((i) => <option key={i} value={i}>{LEAD_INTENT_LABELS[i]}</option>)}
+              </select>
+            </label>
+          </div>
+          {lead.form && (
+            <div className="prop">
+              <span className="prop-label">Sivuston lomake</span>
+              <span className="prop-value">{formLabel(lead.form)}</span>
+            </div>
+          )}
           <TextProp label="Seuraava toimenpide" value={lead.next_action} onSave={(v) => save({ next_action: v })} placeholder="Esim. soita näytön jälkeen" />
           <div className="prop">
             <span className="prop-label">Toimenpiteen päivä</span>

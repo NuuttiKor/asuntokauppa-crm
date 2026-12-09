@@ -85,7 +85,7 @@ async function rawEvents(db: D1Database, sinceIso: string, cfg: SignalConfig): P
   const [leads, showings, offers, deals] = await Promise.all([
     db.prepare(
       `SELECT id, contact_id, property_id, created_at FROM leads
-       WHERE contact_id IS NOT NULL AND created_at >= ?1
+       WHERE contact_id IS NOT NULL AND created_at >= ?1 AND intent = 'yhteydenotto'
          AND (created_by IS NULL OR source IN (SELECT value FROM json_each(?2)))`,
     ).bind(sinceIso, JSON.stringify(INBOUND_SOURCES)).all<{ id: number; contact_id: number; property_id: number | null; created_at: string }>(),
     db.prepare(

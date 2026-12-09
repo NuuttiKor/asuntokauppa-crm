@@ -312,12 +312,13 @@ export async function buildSeller(db: D1Database, propertyId: number, message: s
   const prevStart = addDays(start, -7);
   const fromIso = utcStart(start), toIso = utcStart(today);
 
-  const [views, viewsPrev, viewsAll, leads, leadsAll, calls, callsAll, held, heldAll, upcoming, channels] = await Promise.all([
+  const [views, viewsPrev, viewsAll, leads, leadsAll, calls, callsAll, held, heldAll, upcoming, channels, interest] = await Promise.all([
     db.prepare("SELECT COALESCE(SUM(views),0) AS n FROM property_views WHERE property_id = ? AND day BETWEEN ? AND ?").bind(p.id, start, end).first<{ n: number }>(),
     db.prepare("SELECT COALESCE(SUM(views),0) AS n FROM property_views WHERE property_id = ? AND day BETWEEN ? AND ?").bind(p.id, prevStart, addDays(start, -1)).first<{ n: number }>(),
     db.prepare("SELECT COALESCE(SUM(views),0) AS n FROM property_views WHERE property_id = ?").bind(p.id).first<{ n: number }>(),
-    db.prepare("SELECT COUNT(*) AS n FROM leads WHERE property_id = ? AND created_at >= ? AND created_at < ?").bind(p.id, fromIso, toIso).first<{ n: number }>(),
-    db.prepare("SELECT COUNT(*) AS n FROM leads WHERE property_id = ?").bind(p.id).first<{ n: number }>(),
+    // Yhteydenotoiksi lasketaan vain ostajan oma yhteydenotto, ei kiinnostuksen merkkejä (hakuvahti, suosikki…) eikä myyjän tarjoamia.
+    db.prepare("SELECT COUNT(*) AS n FROM leads WHERE property_id = ? AND intent = 'yhteydenotto' AND created_at >= ? AND created_at < ?").bind(p.id, fromIso, toIso).first<{ n: number }>(),
+    db.prepare("SELECT COUNT(*) AS n FROM leads WHERE property_id = ? AND intent = 'yhteydenotto'").bind(p.id).first<{ n: number }>(),
     db.prepare("SELECT COUNT(*) AS n FROM calls WHERE property_id = ? AND lead_id IS NULL AND created_at >= ? AND created_at < ?").bind(p.id, fromIso, toIso).first<{ n: number }>(),
     db.prepare("SELECT COUNT(*) AS n FROM calls WHERE property_id = ? AND lead_id IS NULL").bind(p.id).first<{ n: number }>(),
     db.prepare(
@@ -335,6 +336,7 @@ export async function buildSeller(db: D1Database, propertyId: number, message: s
       db.prepare("SELECT * FROM marketing_channels WHERE property_id = ?").bind(p.id).all<ChannelRow>(),
       autoChannels(db, [p.id]),
     ]).then(([rows, a]) => ({ results: mergeChannels(p.id, rows.results, a.auto.get(p.id)).filter((r) => r.status === "kaynnissa") })),
+    db.prepare("SELECT COUNT(*) AS n FROM leads WHERE property_id = ? AND intent = 'kiinnostus'").bind(p.id).first<{ n: number }>(),
   ]);
 
   const v = views?.n ?? 0, vp = viewsPrev?.n ?? 0;
@@ -355,6 +357,7 @@ export async function buildSeller(db: D1Database, propertyId: number, message: s
   parts.push(section("Koko myyntiaika", rows([
     { main: `${fmtInt(viewsAll?.n ?? 0)} ${(viewsAll?.n ?? 0) === 1 ? "katselu" : "katselua"} kohdesivulla` },
     { main: `${fmtInt(contactsAll)} ${contactsAll === 1 ? "yhteydenotto" : "yhteydenottoa"}` },
+    ...((interest?.n ?? 0) > 0 ? [{ main: interest!.n === 1 ? "1 muu kiinnostuksen merkki" : `${fmtInt(interest!.n)} muuta kiinnostuksen merkkiä`, sub: "esim. tallennettu suosikiksi tai sopii ostajan hakuvahtiin" }] : []),
     { main: `${fmtInt(heldAll?.n ?? 0)} ${(heldAll?.n ?? 0) === 1 ? "näyttö" : "näyttöä"}, ${fmtInt(heldAll?.visitors ?? 0)} ${(heldAll?.visitors ?? 0) === 1 ? "kävijä" : "kävijää"}` },
   ])));
   if (upcoming.results.length) {

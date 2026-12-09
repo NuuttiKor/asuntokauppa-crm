@@ -7,13 +7,13 @@ import { autoChannels, mergeChannels } from "./marketingAuto";
 import type { ChannelRow } from "../shared/marketing";
 import type { Context } from "hono";
 import type { User, PropertyStatus } from "../shared/constants";
-import { LEAD_STAGES, LEAD_STAGE_LABELS, type LeadStage } from "../shared/leads";
+import { LEAD_INTENT_LABELS, LEAD_STAGES, LEAD_STAGE_LABELS, INTEREST_TYPE_LABELS, formLabel, interestType, type InterestType, type LeadIntent, type LeadStage } from "../shared/leads";
 import {
   MARKETING_TO_REPORT, PAID_REPORT_CHANNELS, REPORT_CHANNELS, REPORT_CHANNEL_LABELS, TARGET_LABELS, TARGET_METRICS,
   classifyChannel,
   type CampaignStat, type ChannelStat, type FunnelStep, type Insight, type Kpi, type OwnerStat, type Period,
   type PropertyReport, type PropertyReportRow, type QualityIssue, type ReportChannel, type ReportsOverview,
-  type SeriesPoint, type StatusSpan, type TargetMetric, type TargetProgress,
+  type SeriesPoint, type SourceDetailCall, type SourceDetailLead, type SourceDetailVisitor, type SourceDetails, type StatusSpan, type TargetMetric, type TargetProgress,
 } from "../shared/reports";
 
 type Env = { DB: D1Database };
@@ -132,6 +132,7 @@ function parseJson<T>(s: unknown): T | null {
 
 export type LeadRow = {
   id: number; contact_id: number | null; property_id: number | null; stage: LeadStage; source: string; utm: string | null;
+  intent: LeadIntent; form: string | null;
   owner_id: number | null; lost_reason: string | null; next_action_date: string | null; created_by: number | null;
   created_at: string; updated_at: string; closed_at: string | null;
 };
@@ -139,6 +140,9 @@ type StageChange = { lead_id: number; user_id: number | null; at: string; from: 
 
 const STAGE_IDX: Record<string, number> = Object.fromEntries(LEAD_STAGES.map((s, i) => [s, i]));
 const OPEN = (s: string) => s !== "kauppa" && s !== "menetetty";
+/** Ostajan oma yhteydenotto (ei kiinnostuksen merkki eikä myyjän tarjoama). */
+const isContact = (l: { intent?: string | null }) => (l.intent ?? "yhteydenotto") === "yhteydenotto";
+const isInterest = (l: { intent?: string | null }) => l.intent === "kiinnostus";
 const IDX_NAYTTO = STAGE_IDX.naytto;
 const IDX_TARJOUS = STAGE_IDX.tarjous;
 const IDX_KAUPPA = STAGE_IDX.kauppa;
@@ -214,6 +218,12 @@ export async function leadChannels(db: D1Database, leads: LeadRow[]): Promise<Ma
   return out;
 }
 
+/** Kampanjarivin tunniste (sama Lähteet-sivun kampanjataulukossa ja erittelyssä). */
+function campaignKey(channel: ReportChannel, utm: Record<string, string> | null): string | null {
+  if (!utm || !(utm.utm_campaign || utm.utm_source)) return null;
+  return [channel, utm.utm_source ?? "", utm.utm_medium ?? "", utm.utm_campaign ?? "", utm.utm_content ?? ""].join("|");
+}
+
 /**
  * Markkinointikulut kanavittain ajanjaksolle. Mainostileiltä tuodut päiväluvut (ad_stats_daily, worker/mdata) ovat tarkkoja;
  * käsin syötetyt kampanjan kulut jaetaan tasaisesti sen alku- ja loppupäivän välille.
@@ -265,7 +275,7 @@ reports.get("/overview", async (c) => {
 
   // Liidit: ajanjaksoilla luodut, avoimet ja ajanjaksoilla suljetut
   const { results: leads } = await db.prepare(
-    `SELECT id, contact_id, property_id, stage, source, utm, owner_id, lost_reason, next_action_date, created_by, created_at, updated_at, closed_at
+    `SELECT id, contact_id, property_id, stage, source, utm, intent, form, owner_id, lost_reason, next_action_date, created_by, created_at, updated_at, closed_at
      FROM leads WHERE created_at >= ?1 OR stage NOT IN ('kauppa','menetetty') OR closed_at >= ?1
      ORDER BY created_at LIMIT 20000`,
   ).bind(fetchStartUtc).all<LeadRow>();
@@ -333,8 +343,15 @@ reports.get("/overview", async (c) => {
   const sum = (m: Map<ReportChannel, number>) => [...m.values()].reduce((a, b) => a + b, 0);
 
   // ---- Tunnusluvut ----
-  const curLeads = leads.filter((l) => inCur(l.created_at));
-  const prevLeads = leads.filter((l) => inPrev(l.created_at));
+  // Yhteydenotoiksi lasketaan vain ostajan oma yhteydenotto; kiinnostuksen merkit (lataus, hakuvahti…) omana lukunaan
+  // ja myyjän itse tarjoamat eivät kumpaankaan. Myyntiputki ja tiimi käyttävät kaikkia liidejä (allCur).
+  const allCur = leads.filter((l) => inCur(l.created_at));
+  const allPrev = leads.filter((l) => inPrev(l.created_at));
+  const curLeads = allCur.filter(isContact);
+  const prevLeads = allPrev.filter(isContact);
+  const curInterest = allCur.filter(isInterest);
+  const prevInterest = allPrev.filter(isInterest);
+  const curIncoming = allCur.filter((l) => l.intent !== "tarjottu");
   const curCalls = calls.filter((r) => inCur(r.created_at));
   const prevCalls = calls.filter((r) => inPrev(r.created_at));
   const orphanCalls = (xs: typeof calls) => xs.filter((r) => !r.lead_id).length;
@@ -363,6 +380,7 @@ reports.get("/overview", async (c) => {
 
   const kpis: ReportsOverview["kpis"] = {
     leads: k(curLeads.length, prevLeads.length),
+    interest: k(curInterest.length, prevInterest.length),
     calls: k(curCalls.length, prevCalls.length),
     contacts_total: k(contactsCur, contactsPrev),
     visitors: k(visitorsIn(p.from, p.to), visitorsIn(p.prev_from, p.prev_to)),
@@ -374,8 +392,8 @@ reports.get("/overview", async (c) => {
     sold_value: k(soldIn(inCur).reduce((a, r) => a + (r.price ?? 0), 0), soldIn(inPrev).reduce((a, r) => a + (r.price ?? 0), 0)),
     spend: k(spendC ? Math.round(spendC) : null, spendP ? Math.round(spendP) : null),
     cpl: k(spendC && pcC ? Math.round(spendC / pcC) : null, spendP && pcP ? Math.round(spendP / pcP) : null),
-    lead_to_showing: k(cohortShowRate(curLeads), cohortShowRate(prevLeads)),
-    response_hours: k(round1(responseHours(curLeads)), round1(responseHours(prevLeads))),
+    lead_to_showing: k(cohortShowRate(allCur.filter((l) => l.intent !== "tarjottu")), cohortShowRate(allPrev.filter((l) => l.intent !== "tarjottu"))),
+    response_hours: k(round1(responseHours(allCur)), round1(responseHours(allPrev))),
     open_leads: k(openLeads.length, null),
     stale_leads: k(openLeads.filter((l) => l.updated_at < staleCut).length, null),
     new_calls: k(calls.filter((r) => r.status === "uusi").length, null),
@@ -383,14 +401,15 @@ reports.get("/overview", async (c) => {
 
   // ---- Aikasarja ----
   const bs = buckets(p);
-  const series = new Map<string, SeriesPoint>(bs.map((b) => [b, { start: b, label: bucketLabel(b, p.bucket), leads: 0, calls: 0, views: 0, showings: 0, deals: 0 }]));
+  const series = new Map<string, SeriesPoint>(bs.map((b) => [b, { start: b, label: bucketLabel(b, p.bucket), leads: 0, interest: 0, calls: 0, views: 0, showings: 0, deals: 0 }]));
   const bump = (iso: string | null, key: keyof Omit<SeriesPoint, "start" | "label">) => {
     if (!inCur(iso)) return;
     const s = series.get(bucketOf(day(iso!), p.bucket));
     if (s) s[key]++;
   };
   for (const l of leads) {
-    bump(l.created_at, "leads");
+    if (isContact(l)) bump(l.created_at, "leads");
+    else if (isInterest(l)) bump(l.created_at, "interest");
     bump(reachedAt(l, ch(l), IDX_NAYTTO), "showings");
     if (l.stage === "kauppa") bump(l.closed_at, "deals");
   }
@@ -406,15 +425,16 @@ reports.get("/overview", async (c) => {
   const stat = (c0: ReportChannel) => {
     let s = chStats.get(c0);
     if (!s) {
-      s = { channel: c0, visitors: 0, leads: 0, calls: 0, qualified: 0, offers: 0, deals: 0, lost: 0, open: 0, spend: null, cpl: null, cost_per_deal: null, lead_rate: null };
+      s = { channel: c0, visitors: 0, leads: 0, interest: 0, calls: 0, qualified: 0, offers: 0, deals: 0, lost: 0, open: 0, spend: null, cpl: null, cost_per_deal: null, lead_rate: null };
       chStats.set(c0, s);
     }
     return s;
   };
-  for (const l of curLeads) {
+  // Näyttö, tarjous ja kauppa lasketaan kaikista ostajista, jotka tulivat kanavasta (yhteydenotot + kiinnostuksen merkit).
+  for (const l of curIncoming) {
     const s = stat(channelsOf.get(l.id)!.channel);
     const mx = maxReached(l, ch(l));
-    s.leads++;
+    if (isContact(l)) s.leads++; else s.interest++;
     if (mx >= IDX_NAYTTO) s.qualified++;
     if (mx >= IDX_TARJOUS) s.offers++;
     if (l.stage === "kauppa") s.deals++;
@@ -436,7 +456,7 @@ reports.get("/overview", async (c) => {
     s.lead_rate = s.visitors >= 10 ? pct(contacts, s.visitors) : null;
   }
   const channels = [...chStats.values()]
-    .filter((s) => s.leads || s.calls || s.visitors || s.spend)
+    .filter((s) => s.leads || s.interest || s.calls || s.visitors || s.spend)
     .sort((a, b) => b.leads + b.calls - (a.leads + a.calls) || b.visitors - a.visitors || REPORT_CHANNELS.indexOf(a.channel) - REPORT_CHANNELS.indexOf(b.channel));
 
   // ---- Yhteydenottotapa ----
@@ -445,29 +465,32 @@ reports.get("/overview", async (c) => {
   const oc = orphanCalls(curCalls);
   if (oc) typeCount.set("puhelinklikkaus", oc);
   const contact_types = [...typeCount].map(([source, n]) => ({ source, leads: n })).sort((a, b) => b.leads - a.leads);
+  const intCount = new Map<InterestType, number>();
+  for (const l of curInterest) { const t = interestType(l.form); intCount.set(t, (intCount.get(t) ?? 0) + 1); }
+  const interest_types = [...intCount].map(([type, count]) => ({ type, count })).sort((a, b) => b.count - a.count);
 
   // ---- Kampanjat ----
   const camp = new Map<string, CampaignStat>();
-  for (const l of curLeads) {
+  for (const l of curIncoming) {
     const { channel, utm } = channelsOf.get(l.id)!;
-    if (!utm || !(utm.utm_campaign || utm.utm_source)) continue;
-    const key = [channel, utm.utm_source ?? "", utm.utm_medium ?? "", utm.utm_campaign ?? "", utm.utm_content ?? ""].join("|");
+    const key = campaignKey(channel, utm);
+    if (!key) continue;
     let s = camp.get(key);
     if (!s) {
-      s = { channel, source: utm.utm_source ?? "", medium: utm.utm_medium ?? "", campaign: utm.utm_campaign ?? "", content: utm.utm_content ?? "", leads: 0, qualified: 0, deals: 0, last_at: l.created_at };
+      s = { key, channel, source: utm!.utm_source ?? "", medium: utm!.utm_medium ?? "", campaign: utm!.utm_campaign ?? "", content: utm!.utm_content ?? "", leads: 0, interest: 0, qualified: 0, deals: 0, last_at: l.created_at };
       camp.set(key, s);
     }
-    s.leads++;
+    if (isContact(l)) s.leads++; else s.interest++;
     if (maxReached(l, ch(l)) >= IDX_NAYTTO) s.qualified++;
     if (l.stage === "kauppa") s.deals++;
     if (l.created_at > s.last_at) s.last_at = l.created_at;
   }
-  const campaigns = [...camp.values()].sort((a, b) => b.leads - a.leads).slice(0, 50);
+  const campaigns = [...camp.values()].sort((a, b) => b.leads - a.leads || b.interest - a.interest).slice(0, 50);
 
   // ---- Putki (ajanjaksolla tulleet liidit) ----
   const funnelStages = LEAD_STAGES.filter((s) => s !== "menetetty");
   const durations = new Map<LeadStage, number[]>();
-  for (const l of curLeads) {
+  for (const l of allCur) {
     for (const s of stageSpans(l, ch(l))) {
       if (!s.to || s.stage === "menetetty") continue;
       const list = durations.get(s.stage) ?? [];
@@ -476,12 +499,12 @@ reports.get("/overview", async (c) => {
     }
   }
   const funnel: FunnelStep[] = funnelStages.map((stage, i) => {
-    const reached = curLeads.filter((l) => maxReached(l, ch(l)) >= i).length;
-    const prevReached = i === 0 ? reached : curLeads.filter((l) => maxReached(l, ch(l)) >= i - 1).length;
+    const reached = allCur.filter((l) => maxReached(l, ch(l)) >= i).length;
+    const prevReached = i === 0 ? reached : allCur.filter((l) => maxReached(l, ch(l)) >= i - 1).length;
     const d = durations.get(stage) ?? [];
     return {
       stage, reached,
-      pct_total: pct(reached, curLeads.length),
+      pct_total: pct(reached, allCur.length),
       pct_prev: i === 0 ? null : pct(reached, prevReached),
       avg_days: d.length ? round1(d.reduce((a, b) => a + b, 0) / d.length) : null,
       now_in: openLeads.filter((l) => l.stage === stage).length,
@@ -510,7 +533,7 @@ reports.get("/overview", async (c) => {
   };
   for (const u of users) ownerStat(u.id);
   const respByOwner = new Map<number | null, number[]>();
-  for (const l of curLeads) {
+  for (const l of allCur) {
     const s = ownerStat(l.owner_id);
     s.leads++;
     const t = firstTouch.get(l.id);
@@ -552,13 +575,14 @@ reports.get("/overview", async (c) => {
   ).bind(p.from, p.to).all<{ property_id: number; views: number; title: string }>();
   const { results: propTitles } = await db.prepare("SELECT id, title, status, site_ref FROM properties").all<{ id: number; title: string; status: PropertyStatus; site_ref: string | null }>();
   const titleOf = new Map(propTitles.map((r) => [r.id, r.title]));
-  const tp = new Map<number, { property_id: number; title: string; leads: number; calls: number; views: number }>();
+  const tp = new Map<number, { property_id: number; title: string; leads: number; interest: number; calls: number; views: number }>();
   const tpGet = (id: number) => {
     let s = tp.get(id);
-    if (!s) { s = { property_id: id, title: titleOf.get(id) ?? `Kohde ${id}`, leads: 0, calls: 0, views: 0 }; tp.set(id, s); }
+    if (!s) { s = { property_id: id, title: titleOf.get(id) ?? `Kohde ${id}`, leads: 0, interest: 0, calls: 0, views: 0 }; tp.set(id, s); }
     return s;
   };
   for (const l of curLeads) if (l.property_id) tpGet(l.property_id).leads++;
+  for (const l of curInterest) if (l.property_id) tpGet(l.property_id).interest++;
   for (const r of curCalls) if (r.property_id && !r.lead_id) tpGet(r.property_id).calls++;
   for (const v of propViews) tpGet(v.property_id).views = v.views;
   const top_properties = [...tp.values()].sort((a, b) => b.leads + b.calls - (a.leads + a.calls) || b.views - a.views).slice(0, 10);
@@ -566,7 +590,7 @@ reports.get("/overview", async (c) => {
   // ---- Datan laatu ----
   const quality: QualityIssue[] = [];
   const q = (key: string, count: number, text: string, to?: string) => { if (count > 0) quality.push({ key, count, text, to }); };
-  q("no_property", curLeads.filter((l) => !l.property_id).length, "liidillä ei ole kohdetta, joten ne eivät näy kohteiden raporteissa", "/liidit");
+  q("no_property", allCur.filter((l) => l.intent !== "kiinnostus").filter((l) => !l.property_id).length, "liidillä ei ole kohdetta, joten ne eivät näy kohteiden raporteissa", "/liidit");
   q("no_owner", openLeads.filter((l) => !l.owner_id).length, "avoimella liidillä ei ole vastuuhenkilöä", "/liidit");
   q("no_lost_reason", leads.filter((l) => l.stage === "menetetty" && inCur(l.closed_at) && !(l.lost_reason ?? "").trim()).length, "menetetyltä liidiltä puuttuu syy", "/liidit");
   q("calls_open", calls.filter((r) => r.status === "uusi" && r.created_at < new Date(Date.now() - DAY).toISOString()).length, "puhelinklikkausta odottaa käsittelyä yli vuorokauden", "/puhelut");
@@ -581,7 +605,7 @@ reports.get("/overview", async (c) => {
   const daysInMonth = new Date(Date.UTC(ty, tm, 0)).getUTCDate();
   const elapsed = Number(today.slice(8, 10));
   const actual: Record<TargetMetric, number> = {
-    leads: leads.filter((l) => inMonth(l.created_at)).length + calls.filter((r) => !r.lead_id && inMonth(r.created_at)).length,
+    leads: leads.filter((l) => isContact(l) && inMonth(l.created_at)).length + calls.filter((r) => !r.lead_id && inMonth(r.created_at)).length,
     showings: reachedIn(IDX_NAYTTO, inMonth),
     deals: dealsIn(inMonth),
     sold_value: soldIn(inMonth).reduce((a, r) => a + (r.price ?? 0), 0),
@@ -603,12 +627,16 @@ reports.get("/overview", async (c) => {
         : `Yhteydenottoja tuli ${contactsCur}, ${cc >= 0 ? "+" : ""}${cc} % edelliseen jaksoon (${contactsPrev}).`,
     });
   }
+  if (curInterest.length) {
+    const top = interest_types[0];
+    insights.push({ level: "info", text: `Lisäksi kiinnostuksen merkkejä tuli ${curInterest.length} (eniten: ${INTEREST_TYPE_LABELS[top.type].toLowerCase()} ${top.count}). Ne eivät ole yhteydenottoja, mutta niistä kannattaa soittaa.`, to: "/raportit/lahteet" });
+  }
   const ranked = [...channels].filter((s) => s.leads + s.calls > 0);
   if (ranked.length) {
     const best = ranked[0];
     insights.push({ level: "info", text: `Eniten yhteydenottoja toi ${REPORT_CHANNEL_LABELS[best.channel]}: ${best.leads + best.calls} (${Math.round(pct(best.leads + best.calls, contactsCur) ?? 0)} % kaikista).`, to: "/raportit/lahteet" });
   }
-  const conv = ranked.filter((s) => s.leads >= 3).map((s) => ({ s, r: s.qualified / s.leads })).sort((a, b) => b.r - a.r);
+  const conv = ranked.filter((s) => s.leads + s.interest >= 3).map((s) => ({ s, r: s.qualified / (s.leads + s.interest) })).sort((a, b) => b.r - a.r);
   if (conv.length >= 2 && conv[0].r > 0) {
     insights.push({ level: "good", text: `${REPORT_CHANNEL_LABELS[conv[0].s.channel]} tuo laadukkaimmat liidit: ${Math.round(conv[0].r * 100)} % etenee näyttöön.`, to: "/raportit/lahteet" });
   }
@@ -638,9 +666,79 @@ reports.get("/overview", async (c) => {
   }
 
   const body: ReportsOverview = {
-    period: p, generated_at: nowIso, kpis, series: [...series.values()], channels, contact_types, campaigns, funnel,
+    period: p, generated_at: nowIso, kpis, series: [...series.values()], channels, contact_types, interest_types, campaigns, funnel,
     lost_reasons, owners, heatmap, top_properties, quality, insights, targets,
   };
+  return c.json(body);
+});
+
+// ---------------------------------------------------------------------------
+// GET /api/reports/sources/details?from&to — Lähteet-sivun erittely: mistä kanavan, kampanjan ja
+// yhteydenottotavan luvut koostuvat (kävijät, yhteydenotot, kiinnostuksen merkit, puhelut, näytöt, tarjoukset, kaupat).
+// Suodatus tehdään selaimessa, joten kaikki rivit tulevat yhdellä haulla. Laskusäännöt ovat samat kuin /overview:ssa.
+// ---------------------------------------------------------------------------
+
+const DETAIL_VISITOR_LIMIT = 1500;
+
+reports.get("/sources/details", async (c) => {
+  const db = c.env.DB;
+  const p = parsePeriod(c);
+  const startUtc = utcStart(p.from);
+  const endUtc = utcStart(addDays(p.to, 1));
+
+  const { results: leadRows } = await db.prepare(
+    `SELECT l.id, l.contact_id, l.property_id, l.stage, l.source, l.utm, l.intent, l.form, l.owner_id, l.lost_reason, l.next_action_date,
+       l.created_by, l.created_at, l.updated_at, l.closed_at, l.title, COALESCE(ct.name, ct.email, ct.phone) AS contact_name, pr.title AS property_title
+     FROM leads l LEFT JOIN contacts ct ON ct.id = l.contact_id LEFT JOIN properties pr ON pr.id = l.property_id
+     WHERE l.created_at >= ? AND l.created_at < ? AND l.intent <> 'tarjottu' ORDER BY l.created_at DESC LIMIT 5000`,
+  ).bind(startUtc, endUtc).all<LeadRow & { title: string | null; contact_name: string | null; property_title: string | null }>();
+  const [changes, channelsOf] = await Promise.all([stageChanges(db, leadRows.map((l) => l.id)), leadChannels(db, leadRows)]);
+  const leads: SourceDetailLead[] = leadRows.map((l) => {
+    const { channel, utm } = channelsOf.get(l.id)!;
+    return {
+      id: l.id, contact_id: l.contact_id, name: l.contact_name, title: l.title, property_id: l.property_id, property_title: l.property_title,
+      intent: l.intent, form: l.form, source: l.source, stage: l.stage, max_stage: Math.max(0, maxReached(l, changes.get(l.id) ?? [])),
+      channel, campaign: campaignKey(channel, utm), created_at: l.created_at,
+    };
+  });
+
+  const { results: callRows } = await db.prepare(
+    `SELECT ca.id, ca.created_at, ca.status, ca.property_id, ca.phone_clicked, pr.title AS property_title, v.first_utm, v.contact_id,
+       (SELECT COALESCE(ct.name, ct.email, ct.phone) FROM contacts ct WHERE ct.id = v.contact_id) AS contact_name,
+       (SELECT json_extract(e.data, '$.referrer') FROM visitor_events e WHERE e.visitor_id = ca.visitor_id ORDER BY e.created_at LIMIT 1) AS ref
+     FROM calls ca LEFT JOIN visitors v ON v.id = ca.visitor_id LEFT JOIN properties pr ON pr.id = ca.property_id
+     WHERE ca.lead_id IS NULL AND ca.created_at >= ? AND ca.created_at < ? ORDER BY ca.created_at DESC LIMIT 2000`,
+  ).bind(startUtc, endUtc).all<{ id: number; created_at: string; status: string; property_id: number | null; phone_clicked: string | null; property_title: string | null; first_utm: string | null; contact_id: number | null; contact_name: string | null; ref: string | null }>();
+  const calls: SourceDetailCall[] = callRows.map((r) => ({
+    id: r.id, created_at: r.created_at, status: r.status, property_id: r.property_id, property_title: r.property_title,
+    contact_id: r.contact_id, name: r.contact_name, channel: classifyChannel(parseJson(r.first_utm), r.ref, "puhelu"),
+  }));
+
+  // Kävijät: sama luokittelu kuin yleiskuvassa (ensimmäisen käynnin utm + viittaavan sivun osoite)
+  const total = await db.prepare("SELECT COUNT(*) AS n FROM visitors WHERE first_seen >= ? AND first_seen < ?").bind(startUtc, endUtc).first<{ n: number }>();
+  const { results: visRows } = await db.prepare(
+    `SELECT v.id, v.first_seen, v.last_seen, v.sessions, v.pageviews, v.first_utm, v.contact_id,
+       (SELECT COALESCE(ct.name, ct.email, ct.phone) FROM contacts ct WHERE ct.id = v.contact_id) AS contact_name,
+       (SELECT json_extract(e.data, '$.referrer') FROM visitor_events e WHERE e.visitor_id = v.id ORDER BY e.created_at LIMIT 1) AS ref,
+       (SELECT e.url FROM visitor_events e WHERE e.visitor_id = v.id ORDER BY e.created_at LIMIT 1) AS landing,
+       (SELECT COUNT(DISTINCT e.property_id) FROM visitor_events e WHERE e.visitor_id = v.id AND e.type = 'property_view') AS properties
+     FROM visitors v WHERE v.first_seen >= ? AND v.first_seen < ? ORDER BY v.first_seen DESC LIMIT ${DETAIL_VISITOR_LIMIT}`,
+  ).bind(startUtc, endUtc).all<{ id: string; first_seen: string; last_seen: string; sessions: number; pageviews: number; first_utm: string | null; contact_id: number | null; contact_name: string | null; ref: string | null; landing: string | null; properties: number }>();
+  const hostOnly = (ref: string | null) => {
+    if (!ref) return null;
+    const r = ref.includes("://") ? ref.slice(ref.indexOf("://") + 3) : ref;
+    return `https://${r.split("/")[0]}/`;
+  };
+  const visitors: SourceDetailVisitor[] = visRows.map((v) => {
+    const utm = parseJson<Record<string, string>>(v.first_utm);
+    return {
+      id: v.id, first_seen: v.first_seen, last_seen: v.last_seen, sessions: v.sessions, pageviews: v.pageviews, properties: v.properties,
+      contact_id: v.contact_id, name: v.contact_name, landing: v.landing, referrer: hostOnly(v.ref)?.slice(8, -1) ?? null,
+      channel: classifyChannel(utm, hostOnly(v.ref), "lomake"), campaign: utm?.utm_campaign ?? null,
+    };
+  });
+
+  const body: SourceDetails = { period: p, leads, calls, visitors, visitors_total: total?.n ?? visitors.length, visitors_truncated: (total?.n ?? 0) > visitors.length };
   return c.json(body);
 });
 
@@ -670,7 +768,7 @@ async function propertyRows(db: D1Database, p: Period, onlyId?: number) {
       .bind([p.from, from8w, addDays(today, -13)].sort()[0], ...binds)
       .all<{ property_id: number; day: string; views: number }>(),
     db.prepare(
-      `SELECT id, contact_id, property_id, stage, source, utm, owner_id, lost_reason, next_action_date, created_by, created_at, updated_at, closed_at
+      `SELECT id, contact_id, property_id, stage, source, utm, intent, form, owner_id, lost_reason, next_action_date, created_by, created_at, updated_at, closed_at
        FROM leads WHERE property_id IS NOT NULL ${pFilter} LIMIT 20000`,
     ).bind(...binds).all<LeadRow>(),
     db.prepare(`SELECT property_id, created_at, lead_id FROM calls WHERE property_id IS NOT NULL AND created_at >= ? ${pFilter}`)
@@ -714,7 +812,7 @@ async function propertyRows(db: D1Database, p: Period, onlyId?: number) {
     const top = [...chCount].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
     const views_7d = v.filter((x) => x.day >= d7).reduce((a, x) => a + x.views, 0);
     const views_prev_7d = v.filter((x) => x.day >= d14 && x.day < d7).reduce((a, x) => a + x.views, 0);
-    const leads14 = ls.filter((l) => day(l.created_at) >= d14).length + cs.filter((x) => !x.lead_id && day(x.created_at) >= d14).length;
+    const leads14 = ls.filter((l) => isContact(l) && day(l.created_at) >= d14).length + cs.filter((x) => !x.lead_id && day(x.created_at) >= d14).length;
     const openLs = ls.filter((l) => OPEN(l.stage));
     const hot = openLs.filter((l) => STAGE_IDX[l.stage] >= IDX_NAYTTO).length;
     const days_in_status = Math.max(0, diffDays(day(status_since), today));
@@ -730,7 +828,7 @@ async function propertyRows(db: D1Database, p: Period, onlyId?: number) {
     if (pr.status === "tuleva" && days_in_status > 45) flags.push({ level: "info", text: `Tulevana jo ${days_in_status} päivää` });
     if (hot) flags.push({ level: "good", text: `${hot} ostajaa näyttö- tai tarjousvaiheessa` });
     if (views_prev_7d >= 10 && views_7d > views_prev_7d * 1.5) flags.push({ level: "good", text: `Katselut kasvoivat ${Math.round((views_7d / views_prev_7d - 1) * 100)} % viikossa` });
-    const lastLead = ls.reduce<string | null>((a, l) => (!a || l.created_at > a ? l.created_at : a), null);
+    const lastLead = ls.filter(isContact).reduce<string | null>((a, l) => (!a || l.created_at > a ? l.created_at : a), null);
     return {
       id: pr.id, title: pr.title, city: pr.city, status: pr.status, price: pr.price, owner_id: pr.owner_id, created_at: pr.created_at,
       status_since, days_in_status,
@@ -738,8 +836,10 @@ async function propertyRows(db: D1Database, p: Period, onlyId?: number) {
       views_total: totalViews.get(pr.id) ?? 0,
       views_period: v.filter((x) => inRange(x.day, p.from, p.to)).reduce((a, x) => a + x.views, 0),
       views_7d, views_prev_7d,
-      leads_total: ls.length,
-      leads_period: ls.filter((l) => inRange(day(l.created_at), p.from, p.to)).length,
+      leads_total: ls.filter(isContact).length,
+      leads_period: ls.filter((l) => isContact(l) && inRange(day(l.created_at), p.from, p.to)).length,
+      interest_total: ls.filter(isInterest).length,
+      interest_period: ls.filter((l) => isInterest(l) && inRange(day(l.created_at), p.from, p.to)).length,
       calls_period: cs.filter((x) => !x.lead_id && inRange(day(x.created_at), p.from, p.to)).length,
       open_leads: openLs.length,
       showings: reachedCount(IDX_NAYTTO),
@@ -801,7 +901,8 @@ reports.get("/properties/:id", async (c) => {
     return {
       start: s, label: `vk ${isoWeek(s)}`,
       views: viewRows.filter((v) => v.day >= s && v.day < e).reduce((a, v) => a + v.views, 0),
-      leads: leads.filter((l) => inW(l.created_at)).length,
+      leads: leads.filter((l) => isContact(l) && inW(l.created_at)).length,
+      interest: leads.filter((l) => isInterest(l) && inW(l.created_at)).length,
       calls: callRows.filter((r) => !r.lead_id && inW(r.created_at)).length,
       showings: leads.filter((l) => inW(reachedAt(l, changes.get(l.id) ?? [], IDX_NAYTTO))).length,
     };
@@ -815,9 +916,12 @@ reports.get("/properties/:id", async (c) => {
      SELECT v.first_utm, (SELECT json_extract(e.data, '$.referrer') FROM visitor_events e WHERE e.visitor_id = v.id ORDER BY e.created_at LIMIT 1) AS ref
      FROM visitors v JOIN x ON x.visitor_id = v.id LIMIT 20000`,
   ).bind(id).all<{ first_utm: string | null; ref: string | null }>();
-  const chMap = new Map<ReportChannel, { channel: ReportChannel; leads: number; calls: number; visitors: number }>();
-  const chGet = (c0: ReportChannel) => { let s = chMap.get(c0); if (!s) { s = { channel: c0, leads: 0, calls: 0, visitors: 0 }; chMap.set(c0, s); } return s; };
-  for (const l of leads) chGet(channelsOf.get(l.id)!.channel).leads++;
+  const chMap = new Map<ReportChannel, { channel: ReportChannel; leads: number; interest: number; calls: number; visitors: number }>();
+  const chGet = (c0: ReportChannel) => { let s = chMap.get(c0); if (!s) { s = { channel: c0, leads: 0, interest: 0, calls: 0, visitors: 0 }; chMap.set(c0, s); } return s; };
+  for (const l of leads) {
+    if (isContact(l)) chGet(channelsOf.get(l.id)!.channel).leads++;
+    else if (isInterest(l)) chGet(channelsOf.get(l.id)!.channel).interest++;
+  }
   for (const r of callRows) if (!r.lead_id) chGet(classifyChannel(parseJson(r.first_utm), r.ref, "puhelu")).calls++;
   for (const v of vis) chGet(classifyChannel(parseJson(v.first_utm), v.ref, "lomake")).visitors++;
 
@@ -846,7 +950,7 @@ reports.get("/properties/:id", async (c) => {
     channels: [...chMap.values()].sort((a, b) => b.leads + b.calls - (a.leads + a.calls) || b.visitors - a.visitors),
     marketing,
     leads: [...leads].sort((a, b) => b.created_at.localeCompare(a.created_at)).map((l) => ({
-      id: l.id, name: nameOf.get(l.id) ?? null, stage: l.stage, channel: channelsOf.get(l.id)!.channel, source: l.source, created_at: l.created_at, owner_id: l.owner_id,
+      id: l.id, name: nameOf.get(l.id) ?? null, stage: l.stage, channel: channelsOf.get(l.id)!.channel, source: l.source, intent: l.intent, form: l.form, created_at: l.created_at, owner_id: l.owner_id,
     })),
     events,
     offers_summary: {
@@ -865,7 +969,7 @@ reports.get("/leads.csv", async (c) => {
   const db = c.env.DB;
   const p = parsePeriod(c);
   const { results: leads } = await db.prepare(
-    `SELECT l.id, l.contact_id, l.property_id, l.stage, l.source, l.utm, l.owner_id, l.lost_reason, l.next_action_date, l.created_by,
+    `SELECT l.id, l.contact_id, l.property_id, l.stage, l.source, l.utm, l.intent, l.form, l.owner_id, l.lost_reason, l.next_action_date, l.created_by,
        l.created_at, l.updated_at, l.closed_at, l.title, p.title AS property_title, u.name AS owner_name
      FROM leads l LEFT JOIN properties p ON p.id = l.property_id LEFT JOIN users u ON u.id = l.owner_id
      WHERE l.created_at >= ? AND l.created_at < ? ORDER BY l.created_at`,
@@ -876,14 +980,14 @@ reports.get("/leads.csv", async (c) => {
     const s = v == null ? "" : String(v);
     return /[";\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
   };
-  const head = ["ID", "Luotu", "Liidi", "Kohde", "Vaihe", "Pisimmälle edennyt vaihe", "Kanava", "Yhteydenottotapa", "utm_source", "utm_medium", "utm_campaign", "utm_content", "Vastuuhenkilö", "Menetyksen syy", "Suljettu"];
+  const head = ["ID", "Luotu", "Liidi", "Kohde", "Vaihe", "Pisimmälle edennyt vaihe", "Kanava", "Tyyppi", "Lomake", "Yhteydenottotapa", "utm_source", "utm_medium", "utm_campaign", "utm_content", "Vastuuhenkilö", "Menetyksen syy", "Suljettu"];
   const lines = [head.join(";")];
   for (const l of leads) {
     const { channel, utm } = channelsOf.get(l.id)!;
     const mx = maxReached(l, changes.get(l.id) ?? []);
     const lt = local(l.created_at);
     lines.push([
-      l.id, `${lt.date} ${lt.time}`, l.title, l.property_title, LEAD_STAGE_LABELS[l.stage], mx >= 0 ? LEAD_STAGE_LABELS[LEAD_STAGES[mx]] : "", REPORT_CHANNEL_LABELS[channel], l.source,
+      l.id, `${lt.date} ${lt.time}`, l.title, l.property_title, LEAD_STAGE_LABELS[l.stage], mx >= 0 ? LEAD_STAGE_LABELS[LEAD_STAGES[mx]] : "", REPORT_CHANNEL_LABELS[channel], LEAD_INTENT_LABELS[l.intent] ?? l.intent, formLabel(l.form), l.source,
       utm?.utm_source, utm?.utm_medium, utm?.utm_campaign, utm?.utm_content, l.owner_name, l.lost_reason, l.closed_at ? local(l.closed_at).date : "",
     ].map(esc).join(";"));
   }

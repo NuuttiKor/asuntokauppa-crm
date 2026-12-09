@@ -17,7 +17,7 @@ export const SIGNAL_LABELS: Record<SignalKind, string> = {
 };
 
 export const SIGNAL_HELP: Record<SignalKind, string> = {
-  yhteydenotto: "Uusi liidi sivuston lomakkeesta, puhelusta, sähköpostista tai mainoksesta (ei itse lisättyjä tai suositeltuja).",
+  yhteydenotto: "Ostajan oma yhteydenotto sivuston lomakkeesta, puhelusta, sähköpostista tai mainoksesta. Kiinnostuksen merkit (asiakirjan lataus, hakuvahti, uutiskirje, suosikki) ja itse lisätyt eivät ole mukana.",
   naytto: "Henkilö kirjattiin näytön kävijäksi, ja näytön päivä on mennyt.",
   tarjous: "Henkilö jätti tarjouksen (ei peruttuja).",
   kauppa: "Kauppa sovittiin tai toteutui. Arvo on kauppahinta, jos niin on valittu.",

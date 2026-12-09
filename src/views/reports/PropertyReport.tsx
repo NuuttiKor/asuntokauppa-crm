@@ -8,7 +8,7 @@ import { PROPERTY_STATUS_LABELS } from "../../../shared/constants";
 import { LEAD_STAGE_LABELS } from "../../../shared/leads";
 import { CHANNEL_LABELS, CHANNEL_STATUS_LABELS, EVENT_TYPE_LABELS, type Channel, type ChannelStatus, type EventType } from "../../../shared/marketing";
 import { REPORT_CHANNEL_LABELS, type PropertyReport } from "../../../shared/reports";
-import { StageBadge } from "../leads/common";
+import { StageBadge, leadKindText } from "../leads/common";
 import { BarList, ColumnChart, Empty, KpiCard, Loading, PeriodPicker, Section, Table, eur, num, useReport } from "./common";
 import { Flags } from "./PropertiesReport";
 
@@ -57,6 +57,7 @@ export function PropertyReportView({ id }: { id: number }) {
             <div><span className="big">{num(p.views_total)}</span><span>kohdesivun katselua yhteensä</span></div>
             <div><span className="big">{num(p.views_7d)}</span><span>katselua viimeisen 7 päivän aikana</span></div>
             <div><span className="big">{num(p.leads_total + d.weekly.reduce((a, w) => a + w.calls, 0))}</span><span>yhteydenottoa ostajilta</span></div>
+            {p.interest_total > 0 && <div><span className="big">{num(p.interest_total)}</span><span>muuta kiinnostuksen merkkiä (esim. hakuvahti, suosikki)</span></div>}
             <div><span className="big">{num(showings + presentations.length)}</span><span>näyttöä ja esittelyä</span></div>
             <div><span className="big">{num(d.offers_summary.count)}</span><span>tarjousta tai tarjousneuvottelua</span></div>
             <div><span className="big">{p.days_on_market != null ? num(p.days_on_market) : "–"}</span><span>päivää markkinoinnissa</span></div>
@@ -120,11 +121,12 @@ export function PropertyReportView({ id }: { id: number }) {
           <KpiCard label="Katselut yhteensä" value={num(p.views_total)} />
           <KpiCard label="Katselut 7 pv" value={num(p.views_7d)} k={{ value: p.views_7d, prev: p.views_prev_7d }} hint="vs. edellinen viikko" />
           <KpiCard label="Yhteydenotot jaksolla" value={num(p.leads_period + p.calls_period)} />
-          <KpiCard label="Liidit yhteensä" value={num(p.leads_total)} hint={`${p.open_leads} avoinna`} />
+          <KpiCard label="Kiinnostuksen merkit" value={num(p.interest_period)} hint={`${num(p.interest_total)} yhteensä`} />
+          <KpiCard label="Yhteydenotot yhteensä" value={num(p.leads_total)} hint={`${p.open_leads} liidiä avoinna`} />
           <KpiCard label="Näytöt" value={num(p.showings)} />
           <KpiCard label="Tarjoukset" value={num(p.offers)} hint={d.offers_summary.latest_at ? `viimeisin ${fmtDate(d.offers_summary.latest_at)}` : undefined} />
           <KpiCard label="Myyntiaika" value={p.days_on_market != null ? `${p.days_on_market} pv` : "–"} hint="markkinoinnin alusta" />
-          <KpiCard label="Markkinointikulut" value={eur(p.spend)} hint={p.spend && p.leads_total ? `${eur(Math.round(p.spend / p.leads_total))} / liidi` : undefined} />
+          <KpiCard label="Markkinointikulut" value={eur(p.spend)} hint={p.spend && p.leads_total ? `${eur(Math.round(p.spend / p.leads_total))} / yhteydenotto` : undefined} />
         </div>
 
         <Section title="Viikoittainen kehitys" action={
@@ -168,7 +170,7 @@ export function PropertyReportView({ id }: { id: number }) {
             <div className="rp-card">
               <BarList rows={d.channels.map((c) => ({
                 key: c.channel, label: REPORT_CHANNEL_LABELS[c.channel], value: c.leads + c.calls,
-                sub: c.visitors ? `yhteydenottoa · ${num(c.visitors)} kävijää` : "yhteydenottoa",
+                sub: `yhteydenottoa${c.interest ? ` · ${num(c.interest)} kiinnostuksen merkkiä` : ""}${c.visitors ? ` · ${num(c.visitors)} kävijää` : ""}`,
               }))} empty="Ei vielä tietoa lähteistä." />
             </div>
           </Section>
@@ -200,7 +202,7 @@ export function PropertyReportView({ id }: { id: number }) {
             <div className="mini-list">
               {d.leads.map((l) => (
                 <Link key={l.id} to={`/liidit/${l.id}`} className="mini-row rp-lead-row">
-                  <span><strong>{l.name ?? `L-${l.id}`}</strong> <span className="muted small">{REPORT_CHANNEL_LABELS[l.channel]} · {fmtDate(l.created_at)}</span></span>
+                  <span><strong>{l.name ?? `L-${l.id}`}</strong> <span className={`intent-badge intent-${l.intent}`}>{leadKindText(l)}</span> <span className="muted small">{REPORT_CHANNEL_LABELS[l.channel]} · {fmtDate(l.created_at)}</span></span>
                   <span className="rp-lead-right"><Avatar user={users.find((u) => u.id === l.owner_id)} size={18} /><StageBadge stage={l.stage} /></span>
                 </Link>
               ))}

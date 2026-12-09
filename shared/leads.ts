@@ -24,6 +24,90 @@ export const LEAD_SOURCE_LABELS: Record<LeadSource, string> = {
   manuaalinen: "Lisätty käsin",
 };
 
+/**
+ * Liidin luonne (Nuutti 2026-12-09): yhteydenotto ≠ kiinnostuksen merkki.
+ * - yhteydenotto: ostaja otti itse yhteyttä (tietopyyntö, yhteydenottolomake, puhelu, sähköposti, näyttö, tarjous)
+ * - kiinnostus:   ostaja näytti kiinnostusta (asiakirjan lataus, laskuri, uutiskirjeen tilaus, hakuvahti, suosikki)
+ * - tarjottu:     myyjä otti itse yhteyttä (aiempi ostaja, sopii hakutoiveisiin, soittolista)
+ * Raporteissa "yhteydenotot" lasketaan vain ensimmäisestä, kiinnostuksen merkit omana lukunaan.
+ */
+export const LEAD_INTENTS = ["yhteydenotto", "kiinnostus", "tarjottu"] as const;
+export type LeadIntent = (typeof LEAD_INTENTS)[number];
+export const LEAD_INTENT_LABELS: Record<LeadIntent, string> = {
+  yhteydenotto: "Yhteydenotto",
+  kiinnostus: "Kiinnostuksen merkki",
+  tarjottu: "Itse tarjottu",
+};
+export const LEAD_INTENT_HELP: Record<LeadIntent, string> = {
+  yhteydenotto: "Ostaja otti itse yhteyttä: tietopyyntö, yhteydenottolomake, puhelu, sähköposti, näyttö tai tarjous.",
+  kiinnostus: "Ostaja näytti kiinnostusta ottamatta suoraan yhteyttä: latasi asiakirjan, käytti laskuria, tilasi uutiskirjeen, jätti hakuvahdin tai tallensi suosikin.",
+  tarjottu: "Myyjä otti itse yhteyttä: aiempi ostaja, sopii hakutoiveisiin tai soittolista.",
+};
+
+/** Sivuston lomakkeen tunniste → luettava nimi (WordPress-lisäosan AKU_Liidit-lomakkeet). */
+export const FORM_LABELS: Record<string, string> = {
+  kohde_tietopyynto: "Kohdesivun tietopyyntö",
+  yhteydenotto: "Yhteydenottopyyntö",
+  yhteydenotto_lomake: "Yhteydenottolomake",
+  varaus: "Varaus",
+  meta_lead_ads: "Metan liidilomake",
+  lataus_asiakirjapohjat: "Latasi asiakirjapohjat",
+  lataus_vuokrasopimuspohja: "Latasi vuokrasopimuspohjan",
+  laskuri_vuokratuotto: "Käytti vuokratuottolaskuria",
+  laskuri_ostovoima: "Käytti ostovoimalaskuria",
+  laskuri_budjetti: "Käytti budjettilaskuria",
+  laskuri_indeksikorotus: "Käytti vuokrankorotuslaskuria",
+  uutiskirje_sijoittajadiilit: "Tilasi Sijoittajadiilit-uutiskirjeen",
+  exit_intent_sijoittajadiilit: "Tilasi uutiskirjeen poistumisikkunasta",
+  diilit: "Tilasi Sijoittajadiilit-uutiskirjeen",
+  diilit_kohde: "Tilasi Sijoittajadiilit-uutiskirjeen kohdesivulla",
+  black_friday: "Black Friday -kampanja",
+  after_work: "Ilmoittautui After Workiin",
+  hakuvahti: "Jätti hakuvahdin",
+  hakuvahti_klikki: "Avasi kohteen hakuvahtiviestistä",
+  hakuvahti_sopii: "Kohde sopii hakuvahtiin",
+  suosikki: "Tallensi kohteen suosikiksi",
+};
+
+/** Kiinnostuksen merkin ryhmä (Raportit → Lähteet). */
+export const INTEREST_TYPES = ["lataus", "laskuri", "uutiskirje", "hakuvahti", "suosikki", "tapahtuma", "muu"] as const;
+export type InterestType = (typeof INTEREST_TYPES)[number];
+export const INTEREST_TYPE_LABELS: Record<InterestType, string> = {
+  lataus: "Asiakirjan lataus",
+  laskuri: "Laskurin käyttö",
+  uutiskirje: "Uutiskirjeen tilaus",
+  hakuvahti: "Hakuvahti",
+  suosikki: "Suosikki",
+  tapahtuma: "Kampanja tai tapahtuma",
+  muu: "Muu kiinnostuksen merkki",
+};
+
+export function interestType(form: string | null | undefined): InterestType {
+  const f = form ?? "";
+  if (f.startsWith("lataus_")) return "lataus";
+  if (f.startsWith("laskuri_")) return "laskuri";
+  if (f.startsWith("uutiskirje") || f.startsWith("exit_intent") || f.startsWith("diilit")) return "uutiskirje";
+  if (f.startsWith("hakuvahti")) return "hakuvahti";
+  if (f === "suosikki") return "suosikki";
+  if (f === "black_friday" || f === "after_work") return "tapahtuma";
+  return "muu";
+}
+
+/**
+ * Sivuston lomakkeen perusteella: onko kyse yhteydenotosta vai kiinnostuksen merkistä.
+ * Tuntematon lomake on yhteydenotto (varmempi oletus kuin piilottaa oikea yhteydenotto).
+ * Sama sääntö on tietokannan päivityksessä migrations/1510_kiinnostus.sql.
+ */
+export function formIntent(form: string | null | undefined): LeadIntent {
+  const f = form ?? "";
+  if (!f) return "yhteydenotto";
+  return /^(lataus_|laskuri_|uutiskirje|exit_intent|diilit|hakuvahti)/.test(f) || ["suosikki", "black_friday", "after_work"].includes(f)
+    ? "kiinnostus" : "yhteydenotto";
+}
+
+export const formLabel = (form: string | null | undefined) =>
+  form ? FORM_LABELS[form] ?? form.replace(/_/g, " ").replace(/^./, (x) => x.toUpperCase()) : null;
+
 export const CONTACT_KINDS = ["ostaja", "myyja", "muu"] as const;
 export type ContactKind = (typeof CONTACT_KINDS)[number];
 export const CONTACT_KIND_LABELS: Record<ContactKind, string> = { ostaja: "Ostaja", myyja: "Myyjä", muu: "Muu" };
@@ -68,6 +152,8 @@ export interface Lead {
   property_id: number | null;
   stage: LeadStage;
   source: string;
+  intent?: LeadIntent;
+  form?: string | null;
   title: string | null;
   message: string | null;
   owner_id: number | null;

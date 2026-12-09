@@ -7,8 +7,8 @@ import { Link, useRouter } from "../../router";
 import { Modal, fmtRelative } from "../../components/ui";
 import { bumpLeads, type LeadItem, type TimelineEvent } from "../../leadsStore";
 import {
-  LEAD_SOURCES, LEAD_SOURCE_LABELS, LEAD_STAGE_LABELS,
-  type LeadScore, type LeadSource, type LeadStage, type Warmth,
+  FORM_LABELS, INTEREST_TYPE_LABELS, LEAD_INTENT_HELP, LEAD_INTENT_LABELS, LEAD_SOURCES, LEAD_SOURCE_LABELS, LEAD_STAGE_LABELS, formLabel, interestType,
+  type LeadIntent, type LeadScore, type LeadSource, type LeadStage, type Warmth,
 } from "../../../shared/leads";
 
 // --- Ikonit ------------------------------------------------------------------
@@ -55,6 +55,20 @@ export function WarmthBadge({ score, showScore }: { score: LeadScore | null | un
 
 export function StageBadge({ stage }: { stage: LeadStage }) {
   return <span className={`stage-badge stage-${stage}`}>{LEAD_STAGE_LABELS[stage]}</span>;
+}
+
+/** Liidin tyyppi tekstinä, esim. "Kohdesivun tietopyyntö", "Latasi asiakirjapohjat", "Puhelu" tai "Itse tarjottu". */
+export function leadKindText(l: { intent?: string | null; form?: string | null; source: string }) {
+  if (l.form && FORM_LABELS[l.form]) return FORM_LABELS[l.form];
+  if (l.intent === "kiinnostus") return INTEREST_TYPE_LABELS[interestType(l.form)];
+  if (l.intent === "tarjottu") return LEAD_INTENT_LABELS.tarjottu;
+  return formLabel(l.form) ?? sourceLabel(l.source);
+}
+
+/** Pieni merkki: yhteydenotto (vihreä), kiinnostuksen merkki (keltainen) tai itse tarjottu (sininen). */
+export function IntentBadge({ lead }: { lead: { intent?: string | null; form?: string | null; source: string } }) {
+  const intent = (lead.intent ?? "yhteydenotto") as LeadIntent;
+  return <span className={`intent-badge intent-${intent}`} title={`${LEAD_INTENT_LABELS[intent] ?? intent}: ${LEAD_INTENT_HELP[intent] ?? ""}`}>{leadKindText(lead)}</span>;
 }
 
 export const sourceLabel = (s: string | null | undefined) =>
@@ -181,7 +195,7 @@ export function LeadMiniRow({ lead, showProperty = true, showContact = true }: {
         <span className="muted small">
           {LEAD_STAGE_LABELS[lead.stage]}
           {showProperty && lead.property_title ? ` · ${lead.property_title}` : ""}
-          {` · ${sourceLabel(lead.source)}`}
+          {` · ${leadKindText(lead)}`}
         </span>
       </span>
       <WarmthBadge score={lead.score} showScore />

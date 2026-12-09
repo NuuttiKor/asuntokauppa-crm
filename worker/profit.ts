@@ -469,7 +469,7 @@ profit.get("/demand", async (c) => {
     compute(db, settings, money),
     loadBuyers(db),
     db.prepare("SELECT property_id, SUM(views) AS n FROM property_views WHERE day >= ? GROUP BY property_id").bind(since).all<{ property_id: number; n: number }>(),
-    db.prepare("SELECT property_id, COUNT(*) AS n FROM leads WHERE property_id IS NOT NULL AND created_at >= ? GROUP BY property_id").bind(since).all<{ property_id: number; n: number }>(),
+    db.prepare("SELECT property_id, COUNT(*) AS n FROM leads WHERE property_id IS NOT NULL AND intent = 'yhteydenotto' AND created_at >= ? GROUP BY property_id").bind(since).all<{ property_id: number; n: number }>(),
     db.prepare("SELECT property_id, COUNT(*) AS n FROM favorites WHERE removed_at IS NULL GROUP BY property_id").all<{ property_id: number; n: number }>(),
     db.prepare("SELECT property_id, COUNT(*) AS n FROM showings WHERE property_id IS NOT NULL AND status != 'peruttu' AND date >= ? GROUP BY property_id").bind(since).all<{ property_id: number; n: number }>(),
     db.prepare("SELECT property_id, COUNT(*) AS n FROM offers WHERE property_id IS NOT NULL AND created_at >= ? GROUP BY property_id").bind(since).all<{ property_id: number; n: number }>(),
