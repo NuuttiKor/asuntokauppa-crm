@@ -40,17 +40,16 @@ function Kpi({ value, label, delta }: { value: string; label: string; delta?: nu
 }
 
 export function ResultTab() {
-  const { userName, me, toast } = useStore();
+  const { userName, toast } = useStore();
   const thisYear = new Date().getFullYear();
   const [year, setYear] = useState(thisYear);
   const { data, reload } = useApiData<SalesSummary>(`/sales/summary?year=${year}`);
   const [deal, setDeal] = useState<Partial<Deal> | null>(null);
   const [openMonth, setOpenMonth] = useState<string | null>(null);
   if (!data) return <div className="muted sl-pad">Ladataan…</div>;
-  const maxMonth = Math.max(1, ...data.months.map((m) => m.commission));
-  const maxFc = Math.max(1, ...data.forecast.map((f) => f.commission));
+  const maxMonth = Math.max(1, ...data.months.map((m) => m.volume));
+  const maxFc = Math.max(1, ...data.forecast.map((f) => f.value));
   const fcTotal = data.forecast.reduce((s, f) => s + f.weighted, 0);
-  const canManage = !!me?.is_admin || me?.role === "johto";
 
   const recordFrom = async (u: SalesSummary["unrecorded"][number]) => {
     if (u.contract_id) {
@@ -59,12 +58,6 @@ export function ResultTab() {
         setDeal({ ...p, status: "toteutunut", contract_id: u.contract_id });
       } catch (e) { toast((e as Error).message); }
     } else setDeal({ property_id: u.property_id, status: "toteutunut" });
-  };
-  const setPct = async () => {
-    const v = window.prompt("Oletuspalkkio prosentteina velattomasta hinnasta (alv 0 %):", String(data.default_commission_pct).replace(".", ","));
-    if (v === null) return;
-    try { await api.patch("/sales/settings", { default_commission_pct: v }); toast("Oletuspalkkio tallennettu"); reload(); }
-    catch (e) { toast((e as Error).message); }
   };
 
   return (
@@ -91,21 +84,20 @@ export function ResultTab() {
 
       <div className="sl-kpis">
         <Kpi value={String(data.ytd.deals)} label={`kauppaa ${year}`} delta={year === thisYear ? pctChange(data.ytd.deals, data.prev_ytd.deals) : null} />
-        <Kpi value={fmtEur(data.ytd.commission)} label="palkkiot (alv 0 %)" delta={year === thisYear ? pctChange(data.ytd.commission, data.prev_ytd.commission) : null} />
-        <Kpi value={fmtEur(data.ytd.volume)} label="myyty yhteensä (velaton)" />
+        <Kpi value={fmtEur(data.ytd.volume)} label="myyty yhteensä (velaton)" delta={year === thisYear ? pctChange(data.ytd.volume, data.prev_ytd.volume) : null} />
         <Kpi value={data.ytd.avg_days != null ? `${data.ytd.avg_days} pv` : "–"} label="keskimääräinen myyntiaika" />
         <Kpi value={data.ytd.avg_price_ratio != null ? `${(data.ytd.avg_price_ratio * 100).toLocaleString("fi-FI", { maximumFractionDigits: 1 })} %` : "–"} label="toteutunut hinta pyynnöstä" />
       </div>
-      {year === thisYear && <p className="muted small sl-pad-x">Vertailu: viime vuonna samaan päivään mennessä {data.prev_ytd.deals} kauppaa ja {fmtEur(data.prev_ytd.commission)} palkkioita.</p>}
+      {year === thisYear && <p className="muted small sl-pad-x">Vertailu: viime vuonna samaan päivään mennessä {data.prev_ytd.deals} kauppaa ja myyntiä yhteensä {fmtEur(data.prev_ytd.volume)}.</p>}
 
       <div className="sl-two">
         <section className="sl-box">
-          <h3 className="section-title">Palkkiot kuukausittain {year}</h3>
-          <div className="sl-chart" role="img" aria-label="Palkkiot kuukausittain">
+          <h3 className="section-title">Myynti kuukausittain {year}</h3>
+          <div className="sl-chart" role="img" aria-label="Myynti kuukausittain">
             {data.months.map((m) => (
-              <div key={m.month} className="sl-col" title={`${monthLabel(m.month)}: ${m.deals} kauppaa, ${fmtEur(m.commission)}`}>
-                <span className="sl-col-val">{m.commission ? `${Math.round(m.commission / 1000)}k` : ""}</span>
-                <span className="sl-col-bar" style={{ height: `${(m.commission / maxMonth) * 100}%` }} />
+              <div key={m.month} className="sl-col" title={`${monthLabel(m.month)}: ${m.deals} kauppaa, ${fmtEur(m.volume)}`}>
+                <span className="sl-col-val">{m.volume ? `${Math.round(m.volume / 1000)}k` : ""}</span>
+                <span className="sl-col-bar" style={{ height: `${(m.volume / maxMonth) * 100}%` }} />
                 <span className="sl-col-label">{Number(m.month.slice(5, 7))}</span>
               </div>
             ))}
@@ -117,26 +109,26 @@ export function ResultTab() {
             <h3 className="section-title">Ennuste 6 kk · {fmtEur(fcTotal)}</h3>
             <span className="muted small">painotettu todennäköisyydellä</span>
           </div>
-          <div className="sl-chart" role="img" aria-label="Palkkioennuste">
+          <div className="sl-chart" role="img" aria-label="Myyntiennuste">
             {data.forecast.map((f) => (
               <button key={f.month} className={`sl-col sl-col-btn ${openMonth === f.month ? "sl-col-on" : ""}`} onClick={() => setOpenMonth(openMonth === f.month ? null : f.month)}
-                title={`${monthLabel(f.month)}: ${f.deals} kauppaa, odotus ${fmtEur(f.weighted)}, jos kaikki toteutuvat ${fmtEur(f.commission)}`}>
+                title={`${monthLabel(f.month)}: ${f.deals} kauppaa, odotus ${fmtEur(f.weighted)}, jos kaikki toteutuvat ${fmtEur(f.value)}`}>
                 <span className="sl-col-val">{f.weighted ? `${Math.round(f.weighted / 1000)}k` : ""}</span>
-                <span className="sl-col-stack" style={{ height: `${(f.commission / maxFc) * 100}%` }}>
-                  <span className="sl-col-bar" style={{ height: f.commission ? `${(f.weighted / f.commission) * 100}%` : 0 }} />
+                <span className="sl-col-stack" style={{ height: `${(f.value / maxFc) * 100}%` }}>
+                  <span className="sl-col-bar" style={{ height: f.value ? `${(f.weighted / f.value) * 100}%` : 0 }} />
                 </span>
                 <span className="sl-col-label">{monthLabel(f.month, true)}</span>
               </button>
             ))}
           </div>
-          <p className="muted small">Tumma osa = odotettu palkkio, vaalea = jos kaikki toteutuvat. Napauta kuukautta nähdäksesi kohteet.</p>
+          <p className="muted small">Tumma osa = odotettu myynti (velaton hinta), vaalea = jos kaikki toteutuvat. Napauta kuukautta nähdäksesi kohteet.</p>
           {openMonth && (
             <ul className="sl-fc-items">
               {data.forecast.find((f) => f.month === openMonth)!.items.map((it) => (
                 <li key={`${it.kind}${it.id}`}>
                   <Link to={it.kind === "property" ? `/kohteet/${it.id}` : "/raportit/kaupat"} className="sl-link">{it.title}</Link>
                   <span className="muted small">{it.kind === "property" ? `arvio (${it.status})` : DEAL_STATUS_LABELS[it.status as DealStatus]} · {it.probability} %</span>
-                  <span className="sl-num">{fmtEur(it.commission)}</span>
+                  <span className="sl-num">{fmtEur(it.value)}</span>
                 </li>
               ))}
               {!data.forecast.find((f) => f.month === openMonth)!.items.length && <li className="muted small">Ei ennustettuja kauppoja.</li>}
@@ -150,9 +142,9 @@ export function ResultTab() {
           <h3 className="section-title">Myyjittäin {year}</h3>
           {data.owners.length ? (
             <table className="sl-table">
-              <thead><tr><th>Myyjä</th><th>Kauppoja</th><th>Palkkiot</th><th className="hide-mobile">Myyntiaika</th></tr></thead>
+              <thead><tr><th>Myyjä</th><th>Kauppoja</th><th>Myyty</th><th className="hide-mobile">Myyntiaika</th></tr></thead>
               <tbody>{data.owners.map((o) => (
-                <tr key={o.owner_id ?? 0}><td>{o.owner_id ? userName(o.owner_id) : "Ei myyjää"}</td><td>{o.deals}</td><td>{fmtEur(o.commission)}</td><td className="hide-mobile">{o.avg_days != null ? `${o.avg_days} pv` : "–"}</td></tr>
+                <tr key={o.owner_id ?? 0}><td>{o.owner_id ? userName(o.owner_id) : "Ei myyjää"}</td><td>{o.deals}</td><td>{fmtEur(o.volume)}</td><td className="hide-mobile">{o.avg_days != null ? `${o.avg_days} pv` : "–"}</td></tr>
               ))}</tbody>
             </table>
           ) : <div className="muted small">Ei toteutuneita kauppoja tänä vuonna.</div>}
@@ -163,12 +155,8 @@ export function ResultTab() {
             <div><span className="sl-stat-num">{data.pipeline.upcoming_showings}</span><span className="muted small">tulevaa näyttöä</span></div>
             <div><span className="sl-stat-num">{data.pipeline.open_offers}</span><span className="muted small">avointa tarjousta</span></div>
             <div><span className="sl-stat-num">{data.pipeline.agreed}</span><span className="muted small">sovittua kauppaa</span></div>
-            <div><span className="sl-stat-num">{fmtEur(data.pipeline.agreed_commission)}</span><span className="muted small">sovittujen palkkiot</span></div>
+            <div><span className="sl-stat-num">{fmtEur(data.pipeline.agreed_value)}</span><span className="muted small">sovitut kaupat yhteensä</span></div>
           </div>
-          <p className="muted small">
-            Oletuspalkkio {String(data.default_commission_pct).replace(".", ",")} % velattomasta hinnasta, jos kaupalle ei ole kirjattu omaa palkkiota.
-            {canManage && <> <button className="link-btn" onClick={setPct}>Muuta</button></>}
-          </p>
         </section>
       </div>
       {deal && <DealModal defaults={deal} onClose={() => setDeal(null)} onSaved={reload} />}

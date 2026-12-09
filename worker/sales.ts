@@ -11,7 +11,7 @@ import callListRoutes from "./callLists";
 import { fileResponse, findPropertyFolder, getRootFolder, rootTree, serviceAccount, setRootFolder, syncProperty, type DriveEnv } from "./drive";
 import {
   DEAL_STATUSES, DEAL_STATUS_LABELS, DOC_REQUIREMENTS, INTERESTS, INTEREST_LABELS, MATCH_THRESHOLD, OFFER_STATUSES, OFFER_STATUS_LABELS,
-  SHOWING_KINDS, SHOWING_KIND_LABELS, SHOWING_STATUSES, buildChecklist, dealCommission, driveFolderId, isPhoto,
+  SHOWING_KINDS, SHOWING_KIND_LABELS, SHOWING_STATUSES, buildChecklist, driveFolderId, isPhoto,
   cleanTags, matchProperty, propertyKind, propertyRooms, addressKey, addressMatches,
   type BuyerMatch, type DealBuyer, type BuyerProfile, type BuyerRow, type Deal, type DriveFile, type ForecastRow, type MatchProperty, type PropertyDriveData,
   type SalesSummary, type Showing, type ImportMatch,
@@ -586,15 +586,9 @@ async function listedDate(db: D1Database, propertyId: number): Promise<string | 
   return p?.created_at.slice(0, 10) ?? null;
 }
 
-async function defaultCommissionPct(db: D1Database): Promise<number> {
-  const r = await db.prepare("SELECT value FROM integration_state WHERE key = 'sales.default_commission_pct'").first<{ value: string }>();
-  const n = Number(r?.value);
-  return Number.isFinite(n) && n > 0 ? n : 3;
-}
-
 const DEAL_FIELDS = [
   "property_id", "lead_id", "buyer_contact_id", "offer_id", "contract_id", "status", "price", "debt_free_price", "listing_price",
-  "listed_date", "closing_date", "expected_date", "probability", "commission_eur", "commission_pct", "owner_id", "notes",
+  "listed_date", "closing_date", "expected_date", "probability", "owner_id", "notes",
   "title", "address", "postal_code", "city", "district", "property_type", "room_count", "size_m2", "source", "tags",
 ] as const;
 /** Kohteen tiedot, jotka kopioidaan kaupalle (ostajien aikajanaa ja vanhoja kauppoja varten). */
@@ -606,8 +600,6 @@ function validateDeal(b: Record<string, unknown>) {
   if ("status" in out && !DEAL_STATUSES.includes(out.status as never)) fail(400, "Tuntematon tila");
   for (const f of ["listed_date", "closing_date", "expected_date"]) if (out[f] != null && !isDate(out[f])) fail(400, "Virheellinen päivämäärä");
   for (const f of ["price", "debt_free_price", "listing_price"]) if (f in out) { const n = numOrNull(out[f], "hinta"); out[f] = n == null ? null : Math.round(n); }
-  for (const f of ["commission_eur", "commission_pct"]) if (f in out) out[f] = numOrNull(out[f], "palkkio");
-  if (out.commission_pct != null && Number(out.commission_pct) > 30) fail(400, "Palkkioprosentti on liian suuri");
   if ("probability" in out) { const n = Math.round(Number(out.probability)); if (!(n >= 0 && n <= 100)) fail(400, "Todennäköisyys 0–100 %"); out.probability = n; }
   for (const f of ["property_id", "lead_id", "buyer_contact_id", "offer_id", "contract_id", "owner_id"]) if (f in out && out[f] != null) out[f] = Number(out[f]);
   if ("notes" in out) out.notes = clip(out.notes, 5000);
@@ -643,7 +635,6 @@ async function createDeal(c: C, input: Record<string, unknown>, opts: { quiet?: 
   if (!v.status) v.status = "ennuste";
   // Vanhoille kaupoille päivä voi puuttua (täydennetään myöhemmin), muuten toteutunut kauppa saa tämän päivän.
   if (v.status === "toteutunut" && !v.closing_date && !opts.allowNoDate) v.closing_date = today();
-  if (!("commission_eur" in v) && !("commission_pct" in v)) v.commission_pct = await defaultCommissionPct(db);
   const cols = Object.keys(v);
   const row = await db.prepare(
     `INSERT INTO deals (${[...cols, "created_by", "updated_by"].join(", ")}) VALUES (${[...cols, 1, 2].map(() => "?").join(", ")}) RETURNING id`,
@@ -703,7 +694,6 @@ sales.patch("/deals/:id", async (c) => {
   if (d.price !== before.price) parts.push(`kauppahinta ${fiEur(d.price) || "–"}`);
   if (d.debt_free_price !== before.debt_free_price) parts.push(`velaton hinta ${fiEur(d.debt_free_price) || "–"}`);
   if (d.closing_date !== before.closing_date) parts.push(`kauppapäivä ${fiDate(d.closing_date) || "–"}`);
-  if (d.commission_eur !== before.commission_eur || d.commission_pct !== before.commission_pct) parts.push(`palkkio ${fiEur(dealCommission(d)) || "–"}`);
   if (d.expected_date !== before.expected_date || d.probability !== before.probability) parts.push("ennuste päivitetty");
   if (d.contract_id !== before.contract_id) parts.push(d.contract_id ? `kauppakirja ${d.contract_title ?? ""}` : "kauppakirja irrotettu");
   const tagsChanged = d.tags.join("|") !== before.tags.join("|");
@@ -783,22 +773,6 @@ sales.get("/deal-tags", async (c) => {
   return c.json([...n.entries()].sort((a, b) => b[1] - a[1]).map(([tag, count]) => ({ tag, n: count })));
 });
 
-sales.get("/settings", async (c) => c.json({ default_commission_pct: await defaultCommissionPct(c.env.DB), can_manage: canManage(c.get("user")) }));
-
-sales.patch("/settings", async (c) => {
-  if (!canManage(c.get("user"))) fail(403, "Vain johto tai ylläpitäjä voi muuttaa oletuspalkkiota");
-  const b = await body(c);
-  const pct = Number(String(b.default_commission_pct ?? "").replace(",", "."));
-  if (!(pct > 0 && pct <= 30)) fail(400, "Anna palkkio prosentteina, esim. 3,5");
-  const before = await defaultCommissionPct(c.env.DB);
-  await c.env.DB.prepare(
-    "INSERT INTO integration_state (key, value, updated_at) VALUES ('sales.default_commission_pct', ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at",
-  ).bind(String(pct), now()).run();
-  await c.env.DB.prepare("INSERT INTO activity_log (user_id, entity_type, entity_id, action, changes) VALUES (?, 'user', ?, 'marketing', ?)")
-    .bind(c.get("user").id, c.get("user").id, JSON.stringify({ kuvaus: [null, `muutti oletuspalkkioksi ${pct} % (oli ${before} %)`] })).run();
-  return c.json({ default_commission_pct: pct, can_manage: true });
-});
-
 // --- Tulos ja ennuste -------------------------------------------------------
 
 const monthKey = (iso: string) => iso.slice(0, 7);
@@ -812,10 +786,8 @@ const addDays = (iso: string, n: number) => new Date(Date.parse(iso.slice(0, 10)
 sales.get("/summary", async (c) => {
   const db = c.env.DB;
   const year = Number(c.req.query("year")) || new Date().getUTCFullYear();
-  const pct = await defaultCommissionPct(db);
   const { results: deals } = await db.prepare(`${DEAL_SELECT} WHERE d.status != 'peruttu'`).all<Deal>();
-  const commissionOf = (d: Deal, fallbackPrice?: number | null) =>
-    dealCommission(d) ?? (((d.debt_free_price ?? d.price ?? fallbackPrice) ?? 0) * pct) / 100;
+  const valueOf = (d: Deal) => d.debt_free_price ?? d.price ?? 0;
 
   const closed = deals.filter((d) => d.status === "toteutunut" && d.closing_date);
   const todayIso = today();
@@ -829,35 +801,35 @@ sales.get("/summary", async (c) => {
   const months: SalesSummary["months"] = Array.from({ length: 12 }, (_, i) => {
     const m = `${year}-${String(i + 1).padStart(2, "0")}`;
     const ds = inYear.filter((d) => monthKey(d.closing_date!) === m);
-    return { month: m, deals: ds.length, volume: sum(ds, (d) => d.debt_free_price ?? d.price ?? 0), commission: sum(ds, (d) => commissionOf(d)) };
+    return { month: m, deals: ds.length, volume: sum(ds, valueOf) };
   });
 
   const ownerIds = [...new Set(inYear.map((d) => d.owner_id))];
   const owners = ownerIds.map((o) => {
     const ds = inYear.filter((d) => d.owner_id === o);
     const dd = ds.map((d) => daysBetween(d.listed_date, d.closing_date)).filter((n): n is number => n != null);
-    return { owner_id: o, deals: ds.length, volume: sum(ds, (d) => d.debt_free_price ?? d.price ?? 0), commission: sum(ds, (d) => commissionOf(d)), avg_days: dd.length ? Math.round(dd.reduce((a, b) => a + b, 0) / dd.length) : null };
-  }).sort((a, b) => b.commission - a.commission);
+    return { owner_id: o, deals: ds.length, volume: sum(ds, valueOf), avg_days: dd.length ? Math.round(dd.reduce((a, b) => a + b, 0) / dd.length) : null };
+  }).sort((a, b) => b.volume - a.volume);
 
   // Ennuste: kirjatut ennusteet ja sovitut kaupat + arvio kohteista, joilla ei ole kauppaa
   const avgDays = days.length ? Math.round(days.reduce((a, b) => a + b, 0) / days.length) : 60;
   const thisMonth = monthKey(todayIso);
   const horizon = Array.from({ length: 6 }, (_, i) => addMonths(thisMonth, i));
-  const forecast: ForecastRow[] = horizon.map((m) => ({ month: m, deals: 0, commission: 0, weighted: 0, items: [] }));
+  const forecast: ForecastRow[] = horizon.map((m) => ({ month: m, deals: 0, value: 0, weighted: 0, items: [] }));
   const put = (date: string, item: ForecastRow["items"][number]) => {
     const m = monthKey(date < todayIso ? todayIso : date);
     const row = forecast.find((r) => r.month === m);
     if (!row) return;
     row.deals++;
-    row.commission += item.commission;
-    row.weighted += (item.commission * item.probability) / 100;
+    row.value += item.value;
+    row.weighted += (item.value * item.probability) / 100;
     row.items.push(item);
   };
   const open = deals.filter((d) => d.status === "ennuste" || d.status === "sovittu");
   for (const d of open) {
     const prob = d.status === "sovittu" ? Math.max(d.probability, 80) : d.probability;
     put(d.expected_date ?? d.closing_date ?? addDays(todayIso, 30), {
-      kind: "deal", id: d.id, title: d.property_title ?? `Kauppa #${d.id}`, commission: Math.round(commissionOf(d)), probability: prob, status: d.status,
+      kind: "deal", id: d.id, title: d.property_title ?? `Kauppa #${d.id}`, value: Math.round(valueOf(d)), probability: prob, status: d.status,
     });
   }
   const withDeal = new Set(deals.filter((d) => d.property_id && d.status !== "peruttu").map((d) => d.property_id));
@@ -869,17 +841,17 @@ sales.get("/summary", async (c) => {
     if (withDeal.has(p.id)) continue;
     const price = p.price ?? p.sale_price;
     if (!price) continue;
-    const commission = Math.round((price * pct) / 100);
-    if (p.status === "varattu") put(addDays(todayIso, 21), { kind: "property", id: p.id, title: p.title, commission, probability: 70, status: "varattu" });
+    const value = Math.round(price);
+    if (p.status === "varattu") put(addDays(todayIso, 21), { kind: "property", id: p.id, title: p.title, value, probability: 70, status: "varattu" });
     else if (p.status === "markkinoinnissa") {
       const start = p.publish_date && p.publish_date <= todayIso ? p.publish_date : todayIso;
       const exp = addDays(start, avgDays);
-      put(exp < todayIso ? addDays(todayIso, 30) : exp, { kind: "property", id: p.id, title: p.title, commission, probability: 40, status: "markkinoinnissa" });
+      put(exp < todayIso ? addDays(todayIso, 30) : exp, { kind: "property", id: p.id, title: p.title, value, probability: 40, status: "markkinoinnissa" });
     } else if (p.publish_date) {
-      put(addDays(p.publish_date, avgDays), { kind: "property", id: p.id, title: p.title, commission, probability: 20, status: "tuleva" });
+      put(addDays(p.publish_date, avgDays), { kind: "property", id: p.id, title: p.title, value, probability: 20, status: "tuleva" });
     }
   }
-  for (const r of forecast) { r.commission = Math.round(r.commission); r.weighted = Math.round(r.weighted); }
+  for (const r of forecast) { r.value = Math.round(r.value); r.weighted = Math.round(r.weighted); }
 
   // Putki
   const offerRow = await db.prepare("SELECT COUNT(*) AS n, COALESCE(SUM(COALESCE(counter_amount, amount)), 0) AS v FROM offers WHERE status IN ('jatetty','vastatarjous')").first<{ n: number; v: number }>();
@@ -901,21 +873,19 @@ sales.get("/summary", async (c) => {
 
   const summary: SalesSummary = {
     year,
-    default_commission_pct: pct,
     ytd: {
       deals: inYear.length,
-      volume: sum(inYear, (d) => d.debt_free_price ?? d.price ?? 0),
-      commission: Math.round(sum(inYear, (d) => commissionOf(d))),
+      volume: sum(inYear, valueOf),
       avg_days: days.length ? Math.round(days.reduce((a, b) => a + b, 0) / days.length) : null,
       avg_price_ratio: ratios.length ? ratios.reduce((a, b) => a + b, 0) / ratios.length : null,
     },
-    prev_ytd: { deals: prev.length, volume: sum(prev, (d) => d.debt_free_price ?? d.price ?? 0), commission: Math.round(sum(prev, (d) => commissionOf(d))) },
+    prev_ytd: { deals: prev.length, volume: sum(prev, valueOf) },
     months,
     owners,
     forecast,
     pipeline: {
       open_offers: offerRow?.n ?? 0, open_offer_value: offerRow?.v ?? 0, upcoming_showings: showRow?.n ?? 0,
-      agreed: agreed.length, agreed_commission: Math.round(sum(agreed, (d) => commissionOf(d))),
+      agreed: agreed.length, agreed_value: Math.round(sum(agreed, valueOf)),
     },
     unrecorded,
   };
@@ -933,7 +903,7 @@ sales.get("/buyers", async (c) => {
   const q = c.req.query();
   const { results } = await db.prepare(
     `SELECT d.id, d.property_id, d.lead_id, d.closing_date, d.price, d.debt_free_price, d.listing_price, d.listed_date, d.owner_id, d.source,
-            d.commission_eur, d.commission_pct, d.tags,
+            d.tags,
             COALESCE(d.title, p.title) AS title, COALESCE(d.address, p.address) AS address, COALESCE(d.postal_code, p.postal_code) AS postal_code,
             COALESCE(d.city, p.city) AS city, COALESCE(d.district, p.district) AS district, COALESCE(d.property_type, p.property_type) AS property_type,
             COALESCE(d.room_count, p.room_count) AS room_count, p.rooms AS rooms, COALESCE(d.size_m2, p.size_m2) AS size_m2
@@ -1121,7 +1091,7 @@ sales.post("/deals/import", async (c) => {
         title: title ?? address, address, postal_code: r.postal_code, city: r.city, district: r.district,
         property_type: r.property_type, room_count: r.room_count != null && r.room_count !== "" ? String(parseNum(r.room_count) ?? r.room_count) : null,
         size_m2: parseNum(r.size_m2), debt_free_price: price, price: parseNum(r.price) ?? price, listing_price: parseNum(r.listing_price),
-        listed_date: parseDateFi(r.listed_date), commission_eur: parseNum(r.commission_eur), owner_id: null, notes: clip(r.notes, 2000),
+        listed_date: parseDateFi(r.listed_date), owner_id: null, notes: clip(r.notes, 2000),
         tags: r.tags, ...(buyers.length ? { buyers } : {}),
       }, { quiet: true, allowNoDate: true });
       result.created++;
