@@ -17,6 +17,7 @@ import { MarketingView } from "./views/Marketing";
 import { ContractsRoutes } from "./views/contracts";
 import { ReportsRoutes } from "./views/reports";
 import { SalesView } from "./views/sales";
+import { IdeasView } from "./views/ideas";
 import { IntegrationsView } from "./views/integrations/IntegrationsView";
 import { ROLE_LABELS, type Issue } from "../shared/constants";
 import { LeadsView } from "./views/leads/LeadsView";
@@ -27,7 +28,7 @@ import { CallsView } from "./views/leads/CallsView";
 import { LIcon, NewLeadModal, type LIconName, type NewLeadDefaults } from "./views/leads/common";
 import { useCallsCount } from "./leadsStore";
 
-const NAV: { to: string; label: string; icon: "home" | "issues" | "building" | "activity" | "team" | "link" | "megaphone" | "doc" | "key" | "chart"; lead?: LIconName }[] = [
+const NAV: { to: string; label: string; icon: "home" | "issues" | "building" | "activity" | "team" | "link" | "megaphone" | "doc" | "key" | "chart" | "bulb"; lead?: LIconName }[] = [
   { to: "/", label: "Etusivu", icon: "home" as const },
   { to: "/liidit", label: "Liidit", icon: "issues", lead: "leads" },
   { to: "/puhelut", label: "Puhelut", icon: "issues", lead: "phone" },
@@ -38,6 +39,7 @@ const NAV: { to: string; label: string; icon: "home" | "issues" | "building" | "
   { to: "/markkinointi", label: "Markkinointi", icon: "megaphone" as const },
   { to: "/kauppakirjat", label: "Kauppakirjat", icon: "doc" as const },
   { to: "/raportit", label: "Raportit", icon: "chart" as const },
+  { to: "/ideat", label: "Ideapankki", icon: "bulb" as const },
   { to: "/toiminta", label: "Toiminta", icon: "activity" as const },
   { to: "/tiimi", label: "Tiimi", icon: "team" as const },
   { to: "/asetukset", label: "Asetukset", icon: "link" as const },
@@ -69,7 +71,7 @@ export function App() {
       else if (k === "/") { e.preventDefault(); setPalette(true); }
       else if (k === "g") gPressed.current = Date.now();
       else if (Date.now() - gPressed.current < 1000) {
-        const to = { h: "/", t: "/tehtavat", k: "/kohteet", m: "/markkinointi", a: "/toiminta", l: "/liidit", p: "/puhelut", e: "/henkilot", s: "/myynti", r: "/raportit" }[k];
+        const to = { h: "/", t: "/tehtavat", k: "/kohteet", m: "/markkinointi", a: "/toiminta", l: "/liidit", p: "/puhelut", e: "/henkilot", s: "/myynti", r: "/raportit", i: "/ideat" }[k];
         if (to) navigate(to);
         gPressed.current = 0;
       }
@@ -99,6 +101,7 @@ export function App() {
   else if (path === "/myynti" || (m = match("/myynti/:tab", path))) content = <SalesView tab={m?.tab ?? ""} />;
   else if (path.startsWith("/kauppakirjat")) content = <ContractsRoutes path={path} />;
   else if (path === "/raportit" || path.startsWith("/raportit/")) content = <ReportsRoutes path={path} />;
+  else if (path === "/ideat" || (m = match("/ideat/:id", path))) content = <IdeasView ideaId={m?.id ? Number(m.id) : null} />;
   else if (path === "/toiminta") content = <ActivityView />;
   else if (path === "/tiimi") content = <TeamView />;
   else if (path === "/liidit") content = <LeadsView onNew={() => setNewLead({})} />;
@@ -111,7 +114,7 @@ export function App() {
 
   const active = (to: string) => (to === "/" ? path === "/" : path.startsWith(to));
   const myOpen = issues.filter((i) => i.assignee_id === me.id && !["done", "canceled"].includes(i.status)).length;
-  const fabAction = path === "/liidit" ? () => setNewLead({}) : path.startsWith("/kohteet") && !match("/kohteet/:id", path) ? () => setNewProperty(true) : () => openNewIssue(match("/kohteet/:id", path) ? { property_id: Number(path.split("/")[2]) } : undefined);
+  const fabAction = path.startsWith("/ideat") ? () => window.dispatchEvent(new Event("ideat:uusi")) : path === "/liidit" ? () => setNewLead({}) : path.startsWith("/kohteet") && !match("/kohteet/:id", path) ? () => setNewProperty(true) : () => openNewIssue(match("/kohteet/:id", path) ? { property_id: Number(path.split("/")[2]) } : undefined);
 
   return (
     <div className="shell">

@@ -10,6 +10,7 @@ import contracts from "./contracts";
 import { reports } from "./reports";
 import sales from "./sales";
 import { alerts, alertsIngest } from "./alerts";
+import ideas from "./ideas";
 import { mdata, mdataIngest } from "./mdata/routes";
 import { maybeBackgroundSync, runScheduled } from "./mdata/cron";
 import { digests, maybeRunDigests } from "./digests";
@@ -522,6 +523,8 @@ app.get("/activity", async (c) => {
         WHEN 'contact' THEN (SELECT COALESCE(name, email, phone) FROM contacts WHERE id = a.entity_id)
         WHEN 'contract' THEN (SELECT title FROM contracts WHERE id = a.entity_id)
         WHEN 'contract_template' THEN (SELECT name FROM contract_templates WHERE id = a.entity_id)
+        WHEN 'idea' THEN (SELECT title FROM ideas WHERE id = a.entity_id)
+        WHEN 'idea_group' THEN (SELECT title FROM idea_groups WHERE id = a.entity_id)
       END AS entity_title
     FROM activity_log a`;
   const stmt = type && id
@@ -573,6 +576,8 @@ app.route("/contracts", contracts);
 app.route("/sales", sales);
 // Hakuvahdit ja suosikit, ks. worker/alerts.ts
 app.route("/alerts", alerts);
+// Ideapankki (whiteboard), ks. worker/ideas.ts
+app.route("/ideas", ideas);
 
 app.route("/reports", reports);
 app.route("/mdata", mdata);
