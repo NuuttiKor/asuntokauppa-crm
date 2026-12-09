@@ -44,11 +44,13 @@ export function PropertyDrive({ propertyId, driveUrl }: { propertyId: number; dr
         <h3 className="section-title">Kuvat ja asiakirjat</h3>
         <div className="sl-actions">
           {driveUrl && <a className="btn btn-small" href={driveUrl} target="_blank" rel="noreferrer"><Icon name="folder" size={12} />Avaa Drivessä</a>}
-          {data.configured && data.folder_id && <button className="btn btn-small" onClick={refresh} disabled={busy}>{busy ? "Haetaan…" : "Päivitä"}</button>}
+          {data.configured && (data.folder_id || data.root_set) && <button className="btn btn-small" onClick={refresh} disabled={busy}>{busy ? "Haetaan…" : "Päivitä"}</button>}
         </div>
       </div>
 
-      {!data.folder_id && <p className="muted small">Lisää kohteelle Drive-kansion linkki (oikealla kohdassa Drive-kansio), niin kuvat ja asiakirjat näkyvät tässä.</p>}
+      {!data.folder_id && !data.error && <p className="muted small">{data.root_set
+        ? "Kohteen kansiota ei vielä löytynyt Driven pääkansiosta. Tarkista, että kansion nimessä on kohteen osoite, tai lisää linkki käsin (kohta Drive-kansio)."
+        : <>Lisää kohteelle Drive-kansion linkki (kohta Drive-kansio), tai aseta kohteiden pääkansio{me?.is_admin || me?.role === "johto" ? <> sivulla <Link to="/myynti/asiakirjat" className="sl-link">Myynti › Asiakirjat</Link></> : ""}, niin CRM löytää kansiot osoitteella.</>}</p>}
       {data.folder_id && !data.configured && (
         <p className="sl-note">Drive-yhteyttä ei ole vielä otettu käyttöön, joten tiedostoja ei voi näyttää täällä.{me?.is_admin ? <> Ohjeet: <Link to="/myynti/asiakirjat" className="sl-link">Myynti › Asiakirjat</Link>.</> : " Pyydä ylläpitäjää ottamaan se käyttöön."} Asiakirjat voi silti kuitata alla käsin.</p>
       )}

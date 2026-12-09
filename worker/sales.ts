@@ -8,7 +8,7 @@ import { onContactSaved, onDealBuyers, onLeadCreated, onLeadStageChanged, type H
 import { normalizePhone } from "./leads";
 import suggestionRoutes from "./suggestions";
 import callListRoutes from "./callLists";
-import { fileResponse, serviceAccount, syncProperty, type DriveEnv } from "./drive";
+import { fileResponse, findPropertyFolder, getRootFolder, rootTree, serviceAccount, setRootFolder, syncProperty, type DriveEnv } from "./drive";
 import {
   DEAL_STATUSES, DEAL_STATUS_LABELS, DOC_REQUIREMENTS, INTERESTS, INTEREST_LABELS, MATCH_THRESHOLD, OFFER_STATUSES, OFFER_STATUS_LABELS,
   SHOWING_KINDS, SHOWING_KIND_LABELS, SHOWING_STATUSES, buildChecklist, dealCommission, driveFolderId, isPhoto,
@@ -1251,17 +1251,40 @@ sales.post("/matches/property/:id/leads", async (c) => {
 // Drive: kuvat ja asiakirjat
 // ---------------------------------------------------------------------------
 
+/** Kohteella ei ole Drive-linkkiä: etsi kansio pääkansiosta osoitteella ja tallenna linkki kohteelle.
+ *  Palauttaa löydetyn kansion tunnisteen, tai null ja syyn tekstinä. */
+async function discoverFolder(c: C, p: { id: number; title: string; address: string | null; city: string | null }): Promise<{ id: string | null; error: string | null }> {
+  const address = (p.address || p.title || "").trim();
+  try {
+    const found = await findPropertyFolder(c.env, address);
+    if (!found) return { id: null, error: `Drive-pääkansiosta ei löytynyt kansiota osoitteelle ${address}. Tarkista kansion nimi tai lisää linkki käsin.` };
+    const url = `https://drive.google.com/drive/folders/${found.id}`;
+    const r = await c.env.DB.prepare("UPDATE properties SET drive_url = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = ? AND (drive_url IS NULL OR drive_url = '')").bind(url, p.id).run();
+    if (r.meta.changes) await log(c, "property", p.id, `liitti kohteelle Drive-kansion ${found.name} (haettu pääkansiosta osoitteella)`, { drive_url: [null, url] });
+    return { id: found.id, error: null };
+  } catch (e) {
+    return { id: null, error: (e as Error).message };
+  }
+}
+
 async function driveData(c: C, propertyId: number, refresh: boolean): Promise<PropertyDriveData> {
   const db = c.env.DB;
-  const p = await db.prepare("SELECT id, drive_url, property_type, housing_company FROM properties WHERE id = ?").bind(propertyId)
-    .first<{ id: number; drive_url: string | null; property_type: string | null; housing_company: string | null }>();
+  const p = await db.prepare("SELECT id, title, address, city, drive_url, property_type, housing_company FROM properties WHERE id = ?").bind(propertyId)
+    .first<{ id: number; title: string; address: string | null; city: string | null; drive_url: string | null; property_type: string | null; housing_company: string | null }>();
   if (!p) fail(404, "Kohdetta ei löytynyt");
   const sa = serviceAccount(c.env);
-  const folderId = driveFolderId(p!.drive_url);
+  let folderId = driveFolderId(p!.drive_url);
   let sync = await db.prepare("SELECT * FROM drive_sync WHERE property_id = ?").bind(propertyId).first<{ folder_id: string | null; synced_at: string | null; error: string | null }>();
   const stale = !sync?.synced_at || Date.now() - Date.parse(sync.synced_at) > 15 * 60_000 || sync.folder_id !== folderId;
+  let discoverError: string | null = null;
+  if (sa && !folderId && (refresh || stale) && await getRootFolder(db)) {
+    const d = await discoverFolder(c, p!);
+    folderId = d.id;
+    discoverError = d.error;
+  }
   if (sa && (refresh || stale)) {
     await syncProperty(c.env, propertyId, folderId);
+    if (discoverError) await db.prepare("UPDATE drive_sync SET error = ? WHERE property_id = ?").bind(discoverError, propertyId).run();
     sync = await db.prepare("SELECT * FROM drive_sync WHERE property_id = ?").bind(propertyId).first();
   }
   const { results: files } = await db.prepare("SELECT file_id, name, mime_type, size, modified_at, folder, web_url, has_thumbnail FROM drive_files WHERE property_id = ? ORDER BY folder, name")
@@ -1271,7 +1294,7 @@ async function driveData(c: C, propertyId: number, refresh: boolean): Promise<Pr
   const kind = propertyKind(p!.property_type, p!.housing_company);
   const checklist = buildChecklist(files, kind, manual);
   return {
-    configured: !!sa, service_email: sa?.client_email ?? null, folder_id: folderId,
+    configured: !!sa, service_email: sa?.client_email ?? null, folder_id: folderId, root_set: !!(await getRootFolder(db)),
     synced_at: sync?.synced_at ?? null, error: sync?.error ?? null,
     images: files.filter(isPhoto), documents: files.filter((f) => !isPhoto(f)),
     checklist, kind, missing: checklist.filter((d) => d.state === "puuttuu" || d.state === "vanha").length,
@@ -1326,9 +1349,11 @@ sales.get("/drive/overview", async (c) => {
   ).all<DriveFile & { property_id: number }>();
   const { results: manual } = await db.prepare("SELECT property_id, doc_key, status, file_id, note, updated_by FROM property_documents")
     .all<{ property_id: number; doc_key: string; status: "ok" | "ei_tarvita"; file_id: string | null; note: string | null; updated_by: number | null }>();
+  const root = await getRootFolder(db);
   return c.json({
     configured: !!sa,
     service_email: sa?.client_email ?? null,
+    root_url: root ? `https://drive.google.com/drive/folders/${root}` : null,
     properties: props.map((p) => {
       const f = files.filter((x) => x.property_id === p.id);
       const list = buildChecklist(f, propertyKind(p.property_type, p.housing_company), manual.filter((m) => m.property_id === p.id));
@@ -1345,17 +1370,46 @@ sales.get("/drive/overview", async (c) => {
 sales.post("/drive/sync-all", async (c) => {
   const db = c.env.DB;
   if (!serviceAccount(c.env)) fail(400, "Google-pääsyä ei ole vielä asetettu");
+  const root = await getRootFolder(db);
   const { results } = await db.prepare(
-    `SELECT p.id, p.drive_url FROM properties p LEFT JOIN drive_sync s ON s.property_id = p.id
-     WHERE p.status IN ('tuleva','markkinoinnissa','varattu') AND p.drive_url IS NOT NULL ORDER BY s.synced_at IS NOT NULL, s.synced_at LIMIT 25`,
-  ).all<{ id: number; drive_url: string }>();
-  let ok = 0;
+    `SELECT p.id, p.title, p.address, p.city, p.drive_url FROM properties p LEFT JOIN drive_sync s ON s.property_id = p.id
+     WHERE p.status IN ('tuleva','markkinoinnissa','varattu') AND (p.drive_url IS NOT NULL OR ?) ORDER BY s.synced_at IS NOT NULL, s.synced_at LIMIT 25`,
+  ).bind(root ? 1 : 0).all<{ id: number; title: string; address: string | null; city: string | null; drive_url: string | null }>();
+  let ok = 0, found = 0, notFound = 0;
   const errors: string[] = [];
   for (const p of results) {
-    const err = await syncProperty(c.env, p.id, driveFolderId(p.drive_url));
-    if (err) errors.push(err); else ok++;
+    let folderId = driveFolderId(p.drive_url);
+    let discoverError: string | null = null;
+    if (!folderId && root) {
+      const d = await discoverFolder(c, p);
+      folderId = d.id;
+      discoverError = d.error;
+      if (folderId) found++; else notFound++;
+    }
+    const err = await syncProperty(c.env, p.id, folderId);
+    if (discoverError) await db.prepare("UPDATE drive_sync SET error = ? WHERE property_id = ?").bind(discoverError, p.id).run();
+    if (err) errors.push(err); else if (folderId) ok++;
   }
-  return c.json({ synced: ok, errors: [...new Set(errors)] });
+  return c.json({ synced: ok, found, not_found: notFound, errors: [...new Set(errors)] });
+});
+
+/** Kohteiden Drive-pääkansio (sama kuin sivuston lisäosan asetuksissa). Tallennus testaa samalla yhteyden. */
+sales.post("/drive/root", async (c) => {
+  if (!canManage(c.get("user"))) fail(403, "Vain johto tai ylläpitäjä voi muuttaa Drive-pääkansiota");
+  const b = await body(c);
+  const raw = String(b.url ?? "").trim();
+  if (!raw) { await setRootFolder(c.env.DB, null); return c.json({ ok: true, root_url: null, folders: 0 }); }
+  const id = driveFolderId(raw);
+  if (!id) fail(400, "Linkistä ei löytynyt Drive-kansiota. Kopioi linkki Driven osoiteriviltä (…/folders/…).");
+  if (!serviceAccount(c.env)) fail(400, "Google-pääsyä ei ole vielä asetettu");
+  await setRootFolder(c.env.DB, id);
+  let folders = 0;
+  try {
+    folders = (await rootTree(c.env, id!, true)).filter((f) => f.level === 1).length;
+  } catch (e) {
+    fail(400, `Pääkansio tallennettiin, mutta CRM ei päässyt siihen: ${(e as Error).message}`);
+  }
+  return c.json({ ok: true, root_url: `https://drive.google.com/drive/folders/${id}`, folders });
 });
 
 // Ostajaehdotukset (aiemmat ostajat, hakutoiveet) ja liidien muistutukset: worker/suggestions.ts

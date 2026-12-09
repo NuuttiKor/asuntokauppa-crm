@@ -448,6 +448,7 @@ export interface PropertyDriveData {
   configured: boolean;            // onko Google-pääsy asetettu
   service_email: string | null;   // jaa kansio tälle osoitteelle
   folder_id: string | null;
+  root_set?: boolean;             // onko Drive-pääkansio asetettu (kansio haetaan osoitteella)
   synced_at: string | null;
   error: string | null;
   images: DriveFile[];
@@ -631,3 +632,56 @@ export function addressMatches(from: AddressKey, prop: AddressKey): boolean {
 
 export interface ImportMatchCandidate { id: number; title: string; address: string | null; status: string; rooms: number | null }
 export interface ImportMatch { row: number; property_id: number | null; how: "osoite" | "arvio" | "valittu" | null; candidates: ImportMatchCandidate[] }
+
+// ---------------------------------------------------------------------------
+// Kohteen Drive-kansion haku pääkansiosta osoitteen perusteella
+// Sama rakenne ja samat säännöt kuin sivuston WP-lisäosassa (AKU_Drive::folder_matches_address):
+//   Pääkansio / Taloyhtiö / Asunto / { kuvat, asiakirjat }
+//   tai Pääkansio / Taloyhtiö tai asunto / { kuvat, asiakirjat }
+// ---------------------------------------------------------------------------
+
+export interface DriveFolderNode { id: string; name: string; parent: string; level: 1 | 2 }
+
+const addrTokens = (s: string) => s.toLowerCase().replace(/[^a-z0-9äöå]+/g, " ").trim().split(" ").filter(Boolean);
+
+/** Kansion nimi vastaa osoitetta: kadunnimi osuu ja osoitteen KAIKKI numerot löytyvät kokonaisina
+ *  (A 14 ei kelpaa osoitteelle A 19), ja vähintään puolet osoitteen osista osuu. Palauttaa osumaosuuden tai 0. */
+export function folderAddressScore(folderName: string, address: string): number {
+  const ft = addrTokens(folderName);
+  if (!ft.length) return 0;
+  let matched = 0, total = 0, word = false, nums = 0, numsHit = 0;
+  for (const t of addrTokens(address)) {
+    const isNum = /^\d+$/.test(t);
+    if (!isNum && t.length < 2) continue;
+    total++;
+    if (isNum) nums++;
+    const hit = ft.some((f) => isNum ? f === t : t.length >= 3 && f.length >= 3 && (f.includes(t) || t.includes(f)));
+    if (hit) { matched++; if (isNum) numsHit++; else word = true; }
+  }
+  if (!total || !word || numsHit !== nums) return 0;
+  const r = matched / total;
+  return r >= 0.5 ? r : 0;
+}
+
+const isMediaFolder = (name: string) => /asiakirja|kuva|document|photo|image|foto|tiedosto/.test(name.toLowerCase());
+
+/** Valitse kohteen kansio. Ensisijaisesti osoitteen täysin vastaava kansio (asuntotaso ennen taloyhtiötasoa).
+ *  Varalla taloyhtiötason kansio, jonka nimen kadunnimi ja kaikki numerot ovat osoitteessa ja jonka alla on
+ *  suoraan kuvat- tai asiakirjat-kansio (esim. "Hannikaisenkatu 24" osoitteelle "Hannikaisenkatu 24 A 5"). */
+export function pickPropertyFolder(folders: DriveFolderNode[], address: string): DriveFolderNode | null {
+  if (!address.trim()) return null;
+  const hasMedia = (id: string) => folders.some((f) => f.parent === id && isMediaFolder(f.name));
+  const scored = folders
+    .filter((f) => !isMediaFolder(f.name))
+    .map((f) => ({ f, s: folderAddressScore(f.name, address) }))
+    .filter((x) => x.s > 0)
+    .sort((a, b) => b.s - a.s || Number(hasMedia(b.f.id)) - Number(hasMedia(a.f.id)) || b.f.level - a.f.level);
+  if (scored.length) return scored[0].f;
+  // Varahaku: kansion nimi on osa osoitetta
+  const fallback = folders
+    .filter((f) => f.level === 1 && hasMedia(f.id))
+    .map((f) => ({ f, s: folderAddressScore(address, f.name) }))
+    .filter((x) => x.s >= 0.99)
+    .sort((a, b) => addrTokens(b.f.name).length - addrTokens(a.f.name).length);
+  return fallback[0]?.f ?? null;
+}
