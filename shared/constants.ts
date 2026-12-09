@@ -67,6 +67,9 @@ export interface Property {
   housing_company: string | null;
   plot: string | null;
   image_url: string | null;
+  sales_text: string | null;
+  plot_rent: number | null;
+  publish_at: string | null;
   web_published: number;
   crm_fields: string;
   site_synced_at: string | null;

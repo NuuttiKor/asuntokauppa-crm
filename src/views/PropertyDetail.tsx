@@ -16,8 +16,9 @@ import { PropertySellerReport } from "./digests/PropertySellerReport";
 import { PropertyProfitBox } from "./profit/PropertyProfit";
 import { PROPERTY_STATUSES, PROPERTY_STATUS_LABELS, type Issue, type Property } from "../../shared/constants";
 import { SYNC_FIELDS, statusToSite } from "../../shared/propertySync";
+import { EditableField, type Field } from "../components/EditableField";
+import { ListingPageTab } from "./listing";
 
-type Field = { key: keyof Property; label: string; type?: "number" | "url"; mode?: "numeric" | "decimal" };
 const FIELDS: Field[] = [
   { key: "address", label: "Osoite" },
   { key: "postal_code", label: "Postinumero", mode: "numeric" },
@@ -36,6 +37,7 @@ const FIELDS: Field[] = [
   { key: "rent", label: "Vuokra €/kk", type: "number", mode: "decimal" },
   { key: "housing_company", label: "Taloyhtiö" },
   { key: "plot", label: "Tontti" },
+  { key: "plot_rent", label: "Tontin vuokravastike €/kk", type: "number", mode: "decimal" },
   { key: "image_url", label: "Kansikuva", type: "url" },
   { key: "drive_url", label: "Drive-kansio", type: "url" },
   { key: "site_url", label: "Kohdesivu", type: "url" },
@@ -87,35 +89,6 @@ function WebsiteBox({ p, save }: { p: Property; save: (patch: Partial<Property> 
   );
 }
 
-function EditableField({ field, value, onSave }: { field: Field; value: unknown; onSave: (v: unknown) => void }) {
-  const [v, setV] = useState(value == null ? "" : String(value));
-  useEffect(() => setV(value == null ? "" : String(value)), [value]);
-  const commit = () => {
-    const cur = value == null ? "" : String(value);
-    if (v === cur) return;
-    if (field.type === "number") {
-      const n = v.trim() === "" ? null : Number(v.replace(/\s/g, "").replace(",", "."));
-      if (n !== null && !Number.isFinite(n)) return setV(cur);
-      onSave(n);
-    } else onSave(v.trim() === "" ? null : v.trim());
-  };
-  return (
-    <div className="prop">
-      <span className="prop-label">{field.label}</span>
-      <div className="prop-value prop-input">
-        <input value={v} inputMode={field.mode} type={field.type === "url" ? "url" : "text"}
-          placeholder="–" onChange={(e) => setV(e.target.value)} onBlur={commit}
-          onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()} />
-        {field.type === "url" && typeof value === "string" && value && (
-          <a href={value} target="_blank" rel="noreferrer" className="icon-btn" aria-label="Avaa linkki">
-            <Icon name={field.key === "drive_url" ? "folder" : "link"} size={14} />
-          </a>
-        )}
-      </div>
-    </div>
-  );
-}
-
 function ViewsChart({ propertyId, total, week }: { propertyId: number; total: number; week: number }) {
   const [days, setDays] = useState<{ day: string; views: number }[]>([]);
   useEffect(() => { api.get<{ day: string; views: number }[]>(`/properties/${propertyId}/views`).then(setDays).catch(() => {}); }, [propertyId]);
@@ -143,6 +116,7 @@ function ViewsChart({ propertyId, total, week }: { propertyId: number; total: nu
 
 const TABS = [
   { key: "", label: "Yleiskuva" },
+  { key: "myyntisivu", label: "Myyntisivu" },
   { key: "ostajat", label: "Ostajat" },
   { key: "markkinointi", label: "Markkinointi" },
   { key: "talous", label: "Talous" },
@@ -181,7 +155,7 @@ export function PropertyDetail({ id, tab = "", onNewIssue }: { id: number; tab?:
         <button className="btn btn-primary" onClick={() => window.dispatchEvent(new Event("kirjaa:avaa"))}><Icon name="plus" size={14} />Kirjaa</button>
         {p.drive_url && <a className="btn" href={p.drive_url} target="_blank" rel="noreferrer"><Icon name="folder" size={14} />Kuvat ja dokumentit</a>}
       </header>
-      <div className={`detail-body ${cur ? "pd-subtab" : ""}`}>
+      <div className={`detail-body ${cur ? "pd-subtab" : ""} ${cur === "myyntisivu" ? "pd-wide" : ""}`}>
         <div className="detail-titlebox">
           <input className="detail-title" value={title} onChange={(e) => setTitle(e.target.value)}
             onBlur={() => title.trim() && title !== p.title && save({ title })}
@@ -208,6 +182,7 @@ export function PropertyDetail({ id, tab = "", onNewIssue }: { id: number; tab?:
               <IssueList issues={related} />
             </section>
           </>}
+          {cur === "myyntisivu" && <ListingPageTab p={p} save={save} />}
           {cur === "ostajat" && <>
             <PropertyInterest propertyId={p.id} />
             <PropertySales propertyId={p.id} />
@@ -227,7 +202,7 @@ export function PropertyDetail({ id, tab = "", onNewIssue }: { id: number; tab?:
           </>}
           {cur === "historia" && <Timeline entityType="property" entityId={p.id} refreshKey={p.updated_at} />}
         </main>
-        <aside className="detail-side">
+        {cur !== "myyntisivu" && <aside className="detail-side">
           <div className="prop">
             <span className="prop-label">Tila</span>
             <label className="prop-value">
@@ -252,7 +227,7 @@ export function PropertyDetail({ id, tab = "", onNewIssue }: { id: number; tab?:
               onSave={(v) => save({ [f.key]: v } as Partial<Property>)} />
           ))}
           <div className="prop prop-meta muted">Luotu {fmtDate(p.created_at)} · päivitetty {fmtDate(p.updated_at)}</div>
-        </aside>
+        </aside>}
       </div>
     </div>
   );

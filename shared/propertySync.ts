@@ -9,7 +9,7 @@
 
 import type { PropertyStatus } from "./constants";
 
-type Kind = "text" | "int" | "num";
+type Kind = "text" | "long" | "int" | "num";
 export interface SyncField {
   column: string;  // CRM:n sarake
   key: string;     // lisäosan yhtenäistetyn kohteen avain
@@ -36,6 +36,9 @@ export const SYNC_FIELDS: SyncField[] = [
   { column: "housing_company", key: "taloyhtio", sheet: "Taloyhtiö", kind: "text", label: "Taloyhtiö" },
   { column: "plot", key: "tontti", sheet: "Tontti", kind: "text", label: "Tontti" },
   { column: "image_url", key: "image_url", sheet: "Kohteen kuva URL", kind: "text", label: "Kansikuva" },
+  // Lisäosa 4.50.0 ->: vanhemmat versiot ohittavat nämä avaimet, joten sopimus pysyy taaksepäin yhteensopivana.
+  { column: "plot_rent", key: "tontin_vuokravastike", sheet: "Tontin vuokravastike", kind: "num", label: "Tontin vuokravastike" },
+  { column: "sales_text", key: "myyntiteksti", sheet: "Myyntiteksti", kind: "long", label: "Myyntiteksti" },
 ];
 
 // Tila on oma tapauksensa (eri sanasto), mutta kuuluu synkattaviin kenttiin.
@@ -57,9 +60,9 @@ export function statusToSite(s: PropertyStatus): string | null {
 
 export function coerce(kind: Kind, v: unknown): string | number | null {
   if (v === null || v === undefined) return null;
-  if (kind === "text") {
+  if (kind === "text" || kind === "long") {
     const s = String(v).trim();
-    return s === "" ? null : s.slice(0, 500);
+    return s === "" ? null : s.slice(0, kind === "long" ? 5000 : 500);
   }
   const n = typeof v === "number" ? v : Number(String(v).replace(/[\s €]/g, "").replace(",", "."));
   if (!Number.isFinite(n) || n === 0) return null;
@@ -81,8 +84,17 @@ export interface SiteFeed {
   overrides: Record<string, Record<string, string | number | null>>;
   hidden: string[];
   rows: Record<string, string>[];
+  // 4.51.0: CRM:ssä ladatut kuvat ja asiakirjat (unique_id -> tiedostot) ja seuraava ajastettu julkaisu,
+  // jolloin lisäosa hakee kohteet uudelleen. Vanhemmat lisäosat ohittavat nämä.
+  media?: Record<string, { kuvat: { url: string; thumb: string; nimi: string }[]; asiakirjat: { label: string; url: string }[] }>;
+  seuraava?: string | null;
 }
 
 // CRM:ssä luodun kohteen tunniste sivustolla. Lisäosa muodostaa siitä unique_id:n 'sheets_' + Kohde-ID.
 export const crmKohdeId = (id: number) => `crm-${id}`;
 export const crmSiteRef = (id: number) => `sheets_crm-${id}`;
+
+// Esikatselulinkin polku sivustolla. Lisäosa 4.50.0 tunnistaa sen ja piirtää kohteen oikealla
+// kohdepohjalla (templates/sheets-listing.php) CRM:n tiedoista. Ks. worker/propertyPreview.ts.
+export const PREVIEW_PATH = "/kohteet/sheets-esikatselu/";
+export const PREVIEW_TTL_S = 2 * 60 * 60;

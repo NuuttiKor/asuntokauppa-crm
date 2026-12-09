@@ -10,15 +10,17 @@ import { Hono } from "hono";
 import { ingestTokenOk } from "./security";
 import type { Context } from "hono";
 import {
-  SYNC_FIELDS, SYNC_COLUMNS, coerce, statusFromSite, statusToSite, crmKohdeId,
+  SYNC_FIELDS, SYNC_COLUMNS, coerce, statusFromSite, statusToSite, crmKohdeId, crmSiteRef,
   type SiteFeed, type SiteListing,
 } from "../shared/propertySync";
 import type { PropertyStatus } from "../shared/constants";
 import { ingestHistory } from "./siteHistory";
+import { previewData } from "./propertyPreview";
+import { feedMedia } from "./propertyFiles";
 
 type Env = { DB: D1Database; INGEST_TOKEN?: string; WP_SITE_URL?: string };
 type C = Context<{ Bindings: Env }>;
-type Row = Record<string, unknown> & { id: number };
+export type Row = Record<string, unknown> & { id: number };
 
 const now = () => new Date().toISOString();
 const SITE_REF_RE = /^[a-z0-9][a-z0-9_-]{2,119}$/i;
@@ -142,23 +144,50 @@ propertySyncIngest.post("/sync", async (c) => {
   return c.json({ ok: true, created, updated, unchanged, skipped });
 });
 
+// CRM:ssä luotu kohde Sheets-rivin muodossa. Sisäistä kuvausta (description) ei lähetetä sivustolle:
+// julkinen teksti on oma kenttänsä (sales_text -> Myyntiteksti).
+export function nativeRow(p: Row, siteStatus: string): Record<string, string> {
+  const row: Record<string, string> = { "Kohde-ID": crmKohdeId(p.id), Status: siteStatus };
+  for (const f of SYNC_FIELDS) {
+    const v = p[f.column];
+    if (v !== null && v !== undefined && v !== "") row[f.sheet] = String(v);
+  }
+  row["Lisätty"] = String(p.created_at ?? "").slice(0, 10);
+  return row;
+}
+
+// Sivustolta tulleen kohteen kentät, joita on muokattu CRM:ssä (CRM:n arvo voittaa).
+export function siteOverrides(p: Row, siteStatus: string | null): Record<string, string | number | null> {
+  const locked = parseCrmFields(p.crm_fields);
+  const o: Record<string, string | number | null> = {};
+  for (const f of SYNC_FIELDS) if (locked.includes(f.column)) o[f.key] = (p[f.column] as string | number | null) ?? null;
+  if (locked.includes("status") && siteStatus) o.status = siteStatus;
+  return o;
+}
+
+// Ajastettu CRM-kohde näkyy vasta julkaisuhetkellä. Hetki ratkaistaan aina, kun sivusto hakee
+// kohteet (10 min välein ja ajastettuna hetkenä, feed.seuraava), joten Worker ei tarvitse ajastusta.
+export const scheduledLater = (p: Row, nowIso = new Date().toISOString()) =>
+  typeof p.publish_at === "string" && p.publish_at !== "" && p.publish_at > nowIso;
+
 export async function buildFeed(db: D1Database): Promise<SiteFeed> {
   const { results } = await db.prepare(
     "SELECT * FROM properties WHERE site_ref IS NOT NULL OR (source = 'crm' AND web_published = 1) ORDER BY id",
   ).all<Row>();
   const feed: SiteFeed = { version: "", overrides: {}, hidden: [], rows: [] };
+  const nowIso = new Date().toISOString();
+  const refs = new Map<number, string>();
+  let next: string | null = null;
   for (const p of results) {
     const siteStatus = statusToSite(p.status as PropertyStatus);
     if (isNative(p)) {
       if (!p.web_published || !siteStatus || !p.address || !p.city) continue;
-      const row: Record<string, string> = { "Kohde-ID": crmKohdeId(p.id), Status: siteStatus };
-      for (const f of SYNC_FIELDS) {
-        const v = p[f.column];
-        if (v !== null && v !== undefined && v !== "") row[f.sheet] = String(v);
+      if (scheduledLater(p, nowIso)) {
+        if (!next || String(p.publish_at) < next) next = String(p.publish_at);
+        continue;
       }
-      if (p.description) row.Kuvaus = String(p.description);
-      row["Lisätty"] = String(p.created_at ?? "").slice(0, 10);
-      feed.rows.push(row);
+      feed.rows.push(nativeRow(p, siteStatus));
+      refs.set(p.id, crmSiteRef(p.id));
       continue;
     }
     const ref = String(p.site_ref);
@@ -166,13 +195,13 @@ export async function buildFeed(db: D1Database): Promise<SiteFeed> {
       feed.hidden.push(ref);
       continue;
     }
-    const locked = parseCrmFields(p.crm_fields);
-    const o: Record<string, string | number | null> = {};
-    for (const f of SYNC_FIELDS) if (locked.includes(f.column)) o[f.key] = (p[f.column] as string | number | null) ?? null;
-    if (locked.includes("status") && siteStatus) o.status = siteStatus;
+    const o = siteOverrides(p, siteStatus);
     if (Object.keys(o).length) feed.overrides[ref] = o;
+    refs.set(p.id, ref);
   }
-  const json = JSON.stringify([feed.overrides, feed.hidden, feed.rows]);
+  feed.media = await feedMedia(db, refs).catch(() => ({}));
+  feed.seuraava = next;
+  const json = JSON.stringify([feed.overrides, feed.hidden, feed.rows, feed.media, feed.seuraava]);
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(json));
   feed.version = [...new Uint8Array(digest)].slice(0, 8).map((b) => b.toString(16).padStart(2, "0")).join("");
   return feed;
@@ -180,12 +209,15 @@ export async function buildFeed(db: D1Database): Promise<SiteFeed> {
 
 propertySyncIngest.get("/feed", async (c) => c.json(await buildFeed(c.env.DB)));
 
+// Myyntisivun esikatselu (lisäosa 4.50.0), ks. worker/propertyPreview.ts
+propertySyncIngest.get("/preview", (c) => previewData(c));
+
 // Julkaisu- ja tilahistoria (lisäosa 4.48.0), ks. worker/siteHistory.ts
 propertySyncIngest.post("/history", (c) => ingestHistory(c));
 
 // Koskeeko muutos sivustolla näkyvää tietoa?
 export function affectsSite(changedKeys: string[]) {
-  return changedKeys.some((k) => SYNC_COLUMNS.includes(k) || k === "web_published" || k === "description" || k === "crm_fields");
+  return changedKeys.some((k) => SYNC_COLUMNS.includes(k) || k === "web_published" || k === "publish_at" || k === "description" || k === "crm_fields");
 }
 
 // Pyydä sivustoa hakemaan kohteet heti (ei odoteta vastausta). Ilman WP_SITE_URL:ia

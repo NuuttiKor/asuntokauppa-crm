@@ -29,7 +29,7 @@ export function NewPropertyModal({ onClose }: { onClose: () => void }) {
       upsertProperty(p);
       toast("Kohde luotu");
       onClose();
-      navigate(`/kohteet/${p.id}`);
+      navigate(`/kohteet/${p.id}/myyntisivu`);
     } catch (err) {
       toast((err as Error).message);
       setSaving(false);
@@ -61,10 +61,7 @@ export function NewPropertyModal({ onClose }: { onClose: () => void }) {
           </label>
           <label>Drive-kansio<input type="url" placeholder="https://drive.google.com/…" value={f.drive_url} onChange={set("drive_url")} /></label>
         </div>
-        <label className="check-row">
-          <input type="checkbox" checked={f.web_published} onChange={(e) => setF({ ...f, web_published: e.target.checked })} />
-          Julkaise asuntokauppa.comissa (näkyy, kun tila on Markkinoinnissa, Varattu tai Myyty)
-        </label>
+        <p className="muted small">Luonnin jälkeen pääset täyttämään myyntisivun kaikki tiedot ja näet esikatselun siitä, miltä sivu näyttää asuntokauppa.comissa. Kohde julkaistaan vasta, kun valitset sen.</p>
         <div className="modal-foot">
           <span />
           <button className="btn btn-primary" disabled={!f.title.trim() || saving}>Luo kohde</button>
