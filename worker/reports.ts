@@ -136,9 +136,9 @@ export type LeadRow = {
   owner_id: number | null; lost_reason: string | null; next_action_date: string | null; created_by: number | null;
   created_at: string; updated_at: string; closed_at: string | null;
 };
-type StageChange = { lead_id: number; user_id: number | null; at: string; from: LeadStage | null; to: LeadStage };
+export type StageChange = { lead_id: number; user_id: number | null; at: string; from: LeadStage | null; to: LeadStage };
 
-const STAGE_IDX: Record<string, number> = Object.fromEntries(LEAD_STAGES.map((s, i) => [s, i]));
+export const STAGE_IDX: Record<string, number> = Object.fromEntries(LEAD_STAGES.map((s, i) => [s, i]));
 const OPEN = (s: string) => s !== "kauppa" && s !== "menetetty";
 /** Ostajan oma yhteydenotto (ei kiinnostuksen merkki eikä myyjän tarjoama). */
 const isContact = (l: { intent?: string | null }) => (l.intent ?? "yhteydenotto") === "yhteydenotto";
@@ -172,23 +172,43 @@ async function stageChanges(db: D1Database, leadIds: number[]): Promise<Map<numb
   return map;
 }
 
-/** Liidin vaiheet aikajärjestyksessä: [vaihe, alkoi, päättyi | null]. */
-function stageSpans(l: LeadRow, changes: StageChange[]): { stage: LeadStage; from: string; to: string | null }[] {
+/**
+ * Liidin toteutunut vaihepolku aikajärjestyksessä: [vaihe, alkoi, päättyi | null].
+ *
+ * Kun liidi siirretään takaisin aiempaan vaiheeseen (esim. näytöstä takaisin "yhteydessä"), siirto tulkitaan
+ * korjaukseksi: myöhemmät vaiheet pyyhitään polulta, eikä liidiä lasketa näyttöön/tarjoukseen edenneeksi.
+ * Menetetyksi merkitseminen ei pyyhi saavutettuja vaiheita (näyttö oli oikeasti pidetty, vaikka kauppa jäi syntymättä).
+ * Jos liidi myöhemmin taas etenee, vaihe lasketaan uudelleen siitä hetkestä alkaen.
+ */
+export function stageSpans(l: LeadRow, changes: StageChange[]): { stage: LeadStage; from: string; to: string | null }[] {
   const initial = (changes[0]?.from ?? l.stage) as LeadStage;
-  const spans: { stage: LeadStage; from: string; to: string | null }[] = [{ stage: initial, from: l.created_at, to: null }];
+  const path: { stage: LeadStage; from: string; to: string | null }[] = [{ stage: initial, from: l.created_at, to: null }];
   for (const ch of changes) {
-    spans[spans.length - 1].to = ch.at;
-    spans.push({ stage: ch.to, from: ch.at, to: null });
+    if (ch.to !== "menetetty") {
+      const idx = STAGE_IDX[ch.to];
+      // Pyyhitään vaiheet, jotka ovat uutta vaihetta pidemmällä (peruttu eteneminen), sekä menetetty-merkintä
+      // (liidi avattiin uudelleen). Ensimmäinen vaihe säilyy aina.
+      while (path.length > 1) {
+        const last = path[path.length - 1];
+        if (last.stage === "menetetty" || STAGE_IDX[last.stage] > idx) path.pop();
+        else break;
+      }
+      if (path.length === 1 && path[0].stage !== "menetetty" && STAGE_IDX[path[0].stage] > idx) path[0] = { stage: ch.to, from: path[0].from, to: null };
+    }
+    const last = path[path.length - 1];
+    if (last.stage === ch.to) { last.to = null; continue; }
+    last.to = ch.at;
+    path.push({ stage: ch.to, from: ch.at, to: null });
   }
-  return spans;
+  return path;
 }
 
 /** Ensimmäinen hetki, jolloin liidi saavutti vähintään annetun vaiheen (menetetty ei lasketa etenemiseksi). */
-function reachedAt(l: LeadRow, changes: StageChange[], minIdx: number): string | null {
+export function reachedAt(l: LeadRow, changes: StageChange[], minIdx: number): string | null {
   for (const s of stageSpans(l, changes)) if (s.stage !== "menetetty" && STAGE_IDX[s.stage] >= minIdx) return s.from;
   return null;
 }
-const maxReached = (l: LeadRow, changes: StageChange[]) =>
+export const maxReached = (l: LeadRow, changes: StageChange[]) =>
   Math.max(-1, ...stageSpans(l, changes).filter((s) => s.stage !== "menetetty").map((s) => STAGE_IDX[s.stage]));
 
 /** Liitetään liideihin kanava. Jos liidillä ei ole kampanjatietoa, käytetään henkilön ensimmäisen sivustokäynnin lähdettä. */
