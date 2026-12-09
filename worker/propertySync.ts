@@ -14,6 +14,7 @@ import {
   type SiteFeed, type SiteListing,
 } from "../shared/propertySync";
 import type { PropertyStatus } from "../shared/constants";
+import { ingestHistory } from "./siteHistory";
 
 type Env = { DB: D1Database; INGEST_TOKEN?: string; WP_SITE_URL?: string };
 type C = Context<{ Bindings: Env }>;
@@ -178,6 +179,9 @@ export async function buildFeed(db: D1Database): Promise<SiteFeed> {
 }
 
 propertySyncIngest.get("/feed", async (c) => c.json(await buildFeed(c.env.DB)));
+
+// Julkaisu- ja tilahistoria (lisäosa 4.48.0), ks. worker/siteHistory.ts
+propertySyncIngest.post("/history", (c) => ingestHistory(c));
 
 // Koskeeko muutos sivustolla näkyvää tietoa?
 export function affectsSite(changedKeys: string[]) {

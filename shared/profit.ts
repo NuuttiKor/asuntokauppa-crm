@@ -1,3 +1,4 @@
+import type { SiteEvent } from "./siteHistory";
 // Kohteen kannattavuus, myyntiaika ja kysyntä. Yhteiset tyypit ja laskenta (worker/profit.ts ja src/views/profit/).
 // Yritys myy omia asuntojaan, joten kate = myyntihinta − hankinta − kulut − pitokulut. Palkkioita ei ole.
 
@@ -68,10 +69,12 @@ export interface PropertyCost {
 }
 
 /** Mistä myyntiin tulon päivä on saatu. "arvio" = kohteen luontipäivä, kannattaa tarkistaa. */
-export type ListedSource = "kasin" | "tilamuutos" | "sivusto" | "kauppa" | "arvio";
+export type ListedSource = "kasin" | "tilamuutos" | "sivuhistoria" | "sivuhistoria_arvio" | "sivusto" | "kauppa" | "arvio";
 export const LISTED_SOURCE_LABELS: Record<ListedSource, string> = {
   kasin: "kirjattu käsin",
   tilamuutos: "tilamuutoksesta Markkinoinnissa-tilaan",
+  sivuhistoria: "sivuston historiasta",
+  sivuhistoria_arvio: "sivuston historiasta, viimeistään tällöin",
   sivusto: "sivustolle tulosta",
   kauppa: "kaupalle kirjatusta myyntiin tulosta",
   arvio: "arvio kohteen lisäyspäivästä, tarkista",
@@ -156,6 +159,8 @@ export interface PropertyProfitDetail {
   monthly_fees: { maintenance_fee: number | null; financing_fee: number | null };
   suggested_transfer_tax: number | null;
   comparables: { count: number; avg_days: number | null };
+  /** Julkaisu- ja tilahistoria sivustolta (lisäosa 4.48.0), vanhin ensin. */
+  site_events: SiteEvent[];
 }
 
 // ---------------------------------------------------------------------------
