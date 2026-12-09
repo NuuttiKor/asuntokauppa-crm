@@ -8,7 +8,7 @@ import { bumpLeads } from "../../leadsStore";
 import { fmtPhone } from "../leads/common";
 import {
   DEAL_STATUSES, DEAL_STATUS_HINTS, DEAL_STATUS_LABELS, INTERESTS, INTEREST_LABELS, OFFER_STATUSES, OFFER_STATUS_LABELS,
-  DEAL_TAG_PRESETS, PROPERTY_TYPE_OPTIONS, SHOWING_KINDS, SHOWING_KIND_LABELS, SHOWING_STATUS_LABELS, dealCommission,
+  DEAL_TAG_PRESETS, PROPERTY_TYPE_OPTIONS, SHOWING_KINDS, SHOWING_KIND_LABELS, SHOWING_STATUS_LABELS,
   type Attendee, type Deal, type DealBuyer, type DealStatus, type Interest, type Offer, type OfferStatus, type Showing, type ShowingKind,
 } from "../../../shared/sales";
 import "./sales.css";
@@ -342,17 +342,31 @@ export type BuyerDraft = { id?: number; name: string; email: string; phone: stri
 const draftKey = (b: BuyerDraft) => b.id ? `id${b.id}` : `${b.email.trim().toLowerCase()}|${b.phone.replace(/\D/g, "")}|${b.name.trim().toLowerCase()}`;
 const toDraft = (b: DealBuyer | ContactHit): BuyerDraft => ({ id: b.id, name: b.name ?? "", email: b.email ?? "", phone: b.phone ?? "", marketing_ok: !!b.marketing_ok });
 
-export function BuyersEditor({ value, onChange }: { value: BuyerDraft[]; onChange: (v: BuyerDraft[]) => void }) {
+export type NewBuyer = { name: string; phone: string; email: string; marketing_ok: boolean };
+export const EMPTY_BUYER: NewBuyer = { name: "", phone: "", email: "", marketing_ok: false };
+export const hasNewBuyer = (n: NewBuyer) => !!(n.name.trim() || n.email.trim() || n.phone.trim());
+/** Lisää kenttiin kirjoitetun, vielä listaan lisäämättömän ostajan listaan (Tallenna-painallus ottaa sen mukaan). */
+export function withPendingBuyer(list: BuyerDraft[], n: NewBuyer): BuyerDraft[] {
+  if (!hasNewBuyer(n)) return list;
+  const b: BuyerDraft = { name: n.name.trim(), phone: n.phone.trim(), email: n.email.trim(), marketing_ok: n.marketing_ok };
+  return list.some((x) => draftKey(x) === draftKey(b)) ? list : [...list, b];
+}
+
+/** Uuden ostajan kentät ovat vanhemman tilassa, jotta Tallenna voi ottaa keskeneräisen ostajan mukaan. */
+export function BuyersEditor({ value, onChange, draft, onDraft }: {
+  value: BuyerDraft[]; onChange: (v: BuyerDraft[]) => void; draft: NewBuyer; onDraft: (n: NewBuyer) => void;
+}) {
   const [adding, setAdding] = useState(value.length === 0);
-  const [n, setN] = useState({ name: "", phone: "", email: "", marketing_ok: false });
+  const n = draft;
+  const setN = onDraft;
   const push = (b: BuyerDraft) => {
     if (!value.some((x) => draftKey(x) === draftKey(b) || (b.id && x.id === b.id))) onChange([...value, b]);
-    setN({ name: "", phone: "", email: "", marketing_ok: false });
+    setN(EMPTY_BUYER);
     setAdding(false);
   };
   const addNew = () => {
-    if (!n.name.trim() && !n.email.trim() && !n.phone.trim()) return;
-    push({ ...n });
+    if (!hasNewBuyer(n)) return;
+    push({ name: n.name.trim(), phone: n.phone.trim(), email: n.email.trim(), marketing_ok: n.marketing_ok });
   };
   return (
     <div className="sl-field sl-field-wide"><span>Ostajat</span>
@@ -373,7 +387,7 @@ export function BuyersEditor({ value, onChange }: { value: BuyerDraft[]; onChang
       {adding ? (
         <div className="sl-buyer-add">
           <ContactPicker onPick={(h) => push(toDraft(h))} placeholder="Hae ostaja CRM:stä nimellä, puhelimella tai sähköpostilla" />
-          <p className="muted small">Tai kirjaa uusi ostaja. Jos sähköposti tai puhelin on jo CRM:ssä, kauppa liitetään siihen henkilöön.</p>
+          <p className="muted small">Tai kirjaa uusi ostaja. Tallenna lisää kenttiin kirjoitetun ostajan Henkilöt-listalle ja kauppaan. Jos sähköposti tai puhelin on jo CRM:ssä, kauppa liitetään siihen henkilöön. Lisää ostaja -napilla voit kirjata useamman ostajan.</p>
           <div className="sl-grid">
             <input value={n.name} onChange={(e) => setN({ ...n, name: e.target.value })} placeholder="Nimi" aria-label="Ostajan nimi" />
             <input type="tel" value={n.phone} onChange={(e) => setN({ ...n, phone: e.target.value })} placeholder="Puhelin" aria-label="Ostajan puhelin" />
@@ -382,7 +396,7 @@ export function BuyersEditor({ value, onChange }: { value: BuyerDraft[]; onChang
           <label className="check"><input type="checkbox" checked={n.marketing_ok} onChange={(e) => setN({ ...n, marketing_ok: e.target.checked })} />Ostaja on antanut markkinointiluvan</label>
           <div className="sl-buyer-add-actions">
             <button type="button" className="btn" disabled={!n.name.trim() && !n.email.trim() && !n.phone.trim()} onClick={addNew}>Lisää ostaja</button>
-            {value.length > 0 && <button type="button" className="link-btn" onClick={() => setAdding(false)}>Peruuta</button>}
+            {value.length > 0 && <button type="button" className="link-btn" onClick={() => { setN(EMPTY_BUYER); setAdding(false); }}>Peruuta</button>}
           </div>
         </div>
       ) : <button type="button" className="link-btn sl-buyer-more" onClick={() => setAdding(true)}>+ Lisää ostaja</button>}
@@ -438,9 +452,6 @@ export function DealModal({ deal, defaults, onClose, onSaved }: {
     closing_date: init.closing_date ?? (!init.id && (init.status === "toteutunut" || !init.status) ? todayIso() : ""),
     expected_date: init.expected_date ?? "",
     probability: String(init.probability ?? 50),
-    commission_mode: init.commission_eur != null ? "eur" : "pct",
-    commission_eur: init.commission_eur == null ? "" : String(init.commission_eur),
-    commission_pct: init.commission_pct == null ? "" : String(init.commission_pct).replace(".", ","),
     owner_id: String(init.owner_id ?? me?.id ?? ""),
     contract_id: init.contract_id ? String(init.contract_id) : "",
     lead_id: init.lead_id ?? null,
@@ -453,14 +464,13 @@ export function DealModal({ deal, defaults, onClose, onSaved }: {
     init.buyers?.length ? init.buyers.map(toDraft)
       : init.buyer_contact_id ? [{ id: init.buyer_contact_id, name: init.buyer_name ?? "", email: "", phone: "", marketing_ok: false }] : []);
   const [tags, setTags] = useState<string[]>(init.tags ?? []);
-  const [defPct, setDefPct] = useState<number | null>(null);
+  const [newBuyer, setNewBuyer] = useState<NewBuyer>(EMPTY_BUYER);
   const [contracts, setContracts] = useState<ContractRow[]>([]);
   const [saving, setSaving] = useState(false);
   const [buyerNames, setBuyerNames] = useState<string[]>([]);
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
 
   useEffect(() => {
-    api.get<{ default_commission_pct: number }>("/sales/settings").then((s) => setDefPct(s.default_commission_pct)).catch(() => {});
     api.get<ContractRow[]>("/contracts").then(setContracts).catch(() => {});
   }, []);
 
@@ -490,9 +500,6 @@ export function DealModal({ deal, defaults, onClose, onSaved }: {
     } catch (x) { err(x); }
   };
 
-  const base = parseEur(f.debt_free_price) ?? parseEur(f.price);
-  const pct = f.commission_pct ? Number(f.commission_pct.replace(",", ".")) : defPct;
-  const commission = f.commission_mode === "eur" ? parseEur(f.commission_eur) : base && pct ? Math.round(base * pct) / 100 : null;
   const open = f.status === "ennuste" || f.status === "sovittu";
   const propContracts = contracts.filter((k) => !f.property_id || k.property_id === Number(f.property_id));
 
@@ -505,8 +512,6 @@ export function DealModal({ deal, defaults, onClose, onSaved }: {
       listed_date: f.listed_date || null, closing_date: f.closing_date || null, expected_date: f.expected_date || null,
       probability: Number(f.probability) || 0, owner_id: f.owner_id ? Number(f.owner_id) : null,
       contract_id: f.contract_id ? Number(f.contract_id) : null, notes: f.notes,
-      commission_eur: f.commission_mode === "eur" ? parseEur(f.commission_eur) : null,
-      commission_pct: f.commission_mode === "pct" ? (f.commission_pct ? Number(f.commission_pct.replace(",", ".")) : defPct) : null,
     };
     if (!f.property_id) {
       if (!f.title.trim() && !f.address.trim()) { setSaving(false); return err(new Error("Anna kohteen nimi tai osoite")); }
@@ -514,7 +519,13 @@ export function DealModal({ deal, defaults, onClose, onSaved }: {
         room_count: f.room_count, size_m2: f.size_m2 ? Number(f.size_m2.replace(",", ".")) : null });
     }
     body.tags = tags;
-    body.buyers = buyers.map((b) => b.id ? { contact_id: b.id } : { name: b.name, email: b.email, phone: b.phone, marketing_ok: b.marketing_ok });
+    if (hasNewBuyer(newBuyer)) {
+      const em = newBuyer.email.trim();
+      if (em && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)) { setSaving(false); return err(new Error("Tarkista ostajan sähköpostiosoite")); }
+      if (!em && !newBuyer.phone.trim()) { setSaving(false); return err(new Error("Anna uudelle ostajalle sähköposti tai puhelin, jotta hänet voi tunnistaa")); }
+    }
+    const allBuyers = withPendingBuyer(buyers, newBuyer);
+    body.buyers = allBuyers.map((b) => b.id ? { contact_id: b.id } : { name: b.name, email: b.email, phone: b.phone, marketing_ok: b.marketing_ok });
     if (!deal) {
       body.lead_id = f.lead_id;
       if (defaults?.offer_id) body.offer_id = defaults.offer_id;
@@ -578,7 +589,7 @@ export function DealModal({ deal, defaults, onClose, onSaved }: {
             <Field label="Pinta-ala m²"><input inputMode="decimal" value={f.size_m2} onChange={set("size_m2")} /></Field>
             <datalist id="sl-types">{PROPERTY_TYPE_OPTIONS.map((t) => <option key={t} value={t} />)}</datalist>
           </>}
-          <BuyersEditor value={buyers} onChange={setBuyers} />
+          <BuyersEditor value={buyers} onChange={setBuyers} draft={newBuyer} onDraft={setNewBuyer} />
           <TagPicker value={tags} onChange={setTags} />
           <Field label="Velaton hinta €"><input inputMode="numeric" value={f.debt_free_price} onChange={set("debt_free_price")} placeholder="esim. 245 000" /></Field>
           <Field label="Kauppahinta €"><input inputMode="numeric" value={f.price} onChange={set("price")} placeholder="velaton miinus yhtiölaina" /></Field>
@@ -592,16 +603,6 @@ export function DealModal({ deal, defaults, onClose, onSaved }: {
               <input type="range" min={0} max={100} step={5} value={f.probability} onChange={set("probability")} />
             </Field>
           )}
-          <Field label="Palkkio">
-            <div className="sl-inline">
-              <select value={f.commission_mode} onChange={set("commission_mode")} aria-label="Palkkion tyyppi">
-                <option value="pct">%</option><option value="eur">€</option>
-              </select>
-              {f.commission_mode === "pct"
-                ? <input inputMode="decimal" value={f.commission_pct} onChange={set("commission_pct")} placeholder={defPct ? String(defPct).replace(".", ",") : "3"} />
-                : <input inputMode="numeric" value={f.commission_eur} onChange={set("commission_eur")} placeholder="esim. 7 500" />}
-            </div>
-          </Field>
           <Field label="Myyjä (tiimistä)">
             <select value={f.owner_id} onChange={set("owner_id")}>
               <option value="">–</option>
@@ -610,8 +611,9 @@ export function DealModal({ deal, defaults, onClose, onSaved }: {
           </Field>
           <Field label="Muistiinpanot" wide><textarea rows={2} value={f.notes} onChange={set("notes")} /></Field>
         </div>
-        <p className="sl-note">Palkkio {commission != null && !Number.isNaN(commission) ? fmtEur(commission) : "–"} (alv 0 %)
-          {f.listed_date && (f.closing_date || f.expected_date) ? ` · myyntiaika ${Math.max(0, Math.round((Date.parse(f.closing_date || f.expected_date) - Date.parse(f.listed_date)) / 86400000))} pv` : ""}</p>
+        {f.listed_date && (f.closing_date || f.expected_date) && (
+          <p className="sl-note">Myyntiaika {Math.max(0, Math.round((Date.parse(f.closing_date || f.expected_date) - Date.parse(f.listed_date)) / 86400000))} pv</p>
+        )}
         <div className="modal-foot">
           {deal ? <button type="button" className="btn" onClick={remove}>Poista</button> : <span />}
           <button className="btn btn-primary" disabled={saving}>{deal ? "Tallenna" : "Kirjaa kauppa"}</button>
@@ -644,7 +646,6 @@ export function OfferRow({ o, onOpen, showProperty }: { o: Offer; onOpen: () => 
 
 export function DealRow({ d, onOpen, showProperty = true }: { d: Deal; onOpen: () => void; showProperty?: boolean }) {
   const { userName } = useStore();
-  const c = dealCommission(d);
   return (
     <button className="sl-row" onClick={onOpen}>
       <div className="sl-row-main">
@@ -656,7 +657,7 @@ export function DealRow({ d, onOpen, showProperty = true }: { d: Deal; onOpen: (
         <TagList tags={d.tags ?? []} />
         <span className="muted small">
           {d.status === "toteutunut" ? (d.closing_date ? fmtDate(d.closing_date) : "kauppapäivä puuttuu") : d.expected_date ? `arvio ${fmtDate(d.expected_date)} · ${d.probability} %` : `${d.probability} %`}
-          {c != null ? ` · palkkio ${fmtEur(c)}` : ""}{d.days_on_market != null && d.status === "toteutunut" ? ` · ${d.days_on_market} pv` : ""}
+          {d.days_on_market != null && d.status === "toteutunut" ? ` · ${d.days_on_market} pv` : ""}
           {d.owner_id ? ` · ${userName(d.owner_id)}` : ""}
         </span>
       </div>
