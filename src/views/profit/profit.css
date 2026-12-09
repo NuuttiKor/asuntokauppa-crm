@@ -1,0 +1,89 @@
+/* Kannattavuus, myyntiaika ja kysyntä (src/views/profit/) */
+.pf-box { border: 1px solid var(--border); border-radius: var(--radius); padding: 14px; background: var(--panel); display: flex; flex-direction: column; gap: 10px; }
+.pf-box p { margin: 0; }
+.pf-box .link-btn { color: var(--link); align-self: flex-start; text-align: left; }
+.pf-time { display: flex; gap: 16px; align-items: flex-start; flex-wrap: wrap; }
+.pf-time-meta { flex: 1; min-width: 200px; display: flex; flex-direction: column; gap: 4px; }
+.pf-big { font-size: 26px; font-weight: 700; line-height: 1.1; }
+.pf-note { background: #fdf0dc; color: #7a4a00; padding: 8px 10px; border-radius: 8px; margin: 0; }
+
+.pf-timebar { position: relative; height: 8px; background: var(--bg-2); border-radius: 99px; overflow: visible; min-width: 90px; }
+.pf-timebar-fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 99px; }
+.pf-ok { background: #3a9a68; }
+.pf-warn { background: #e0a030; }
+.pf-bad { background: #c0392b; }
+.pf-timebar-mark { position: absolute; top: -3px; bottom: -3px; width: 2px; background: #e0a030; border-radius: 2px; }
+.pf-timebar-mark-bad { background: #c0392b; }
+.pf-td-bar { min-width: 200px; }
+.pf-td-bar .pf-timebar { display: inline-block; width: 110px; vertical-align: middle; margin-right: 6px; }
+
+.pf-pill { font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 99px; white-space: nowrap; }
+.pf-pill-ok { background: #e3f4ea; color: #1f7a47; }
+.pf-pill-warn { background: #fdf0dc; color: #9a5a00; }
+.pf-pill-bad { background: #fbe4e1; color: #a1281b; }
+.pf-neg { color: var(--danger); }
+.pf-warn-text { color: #9a5a00; font-weight: 600; }
+.pf-bad-text { color: #a1281b; font-weight: 600; }
+
+.pf-kpis { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.pf-kpi { border: 1px solid var(--border); border-radius: 8px; padding: 10px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.pf-kpi-label { font-size: 11px; font-weight: 600; color: var(--muted); }
+.pf-kpi-value { font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.pf-breakdown { display: flex; flex-wrap: wrap; gap: 4px 14px; color: var(--text-2); }
+
+.pf-fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; margin: 6px 0 10px; }
+.pf-field { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.pf-field-label { font-size: 12px; font-weight: 600; color: var(--text-2); }
+.pf-field-input { display: flex; align-items: center; gap: 6px; }
+.pf-field input, .pf-field select, .pf-costform input, .pf-costform select {
+  width: 100%; min-width: 0; height: 36px; padding: 0 10px; border: 1px solid var(--border-strong); border-radius: 8px;
+  background: var(--panel); color: var(--text); font: inherit; font-size: 16px;
+}
+@media (min-width: 861px) { .pf-field input, .pf-field select, .pf-costform input, .pf-costform select { font-size: 14px; height: 32px; } }
+.pf-subtitle { font-size: 13px; margin: 8px 0 4px; }
+.pf-cost { align-items: center; }
+.pf-cost-right { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.pf-costform { display: grid; grid-template-columns: 1.3fr 1fr 1fr 2fr auto; gap: 6px; margin-top: 8px; }
+@media (max-width: 700px) { .pf-costform { grid-template-columns: 1fr 1fr; } .pf-costform input:nth-child(4), .pf-costform button { grid-column: 1 / -1; } }
+
+.pf-slow { border: 1px solid #f0d3a8; border-radius: var(--radius); background: var(--panel); padding: 12px 12px 4px; }
+.pf-slow .section-head { margin-bottom: 4px; }
+.pf-slow-sum { margin: 0 0 6px; }
+.pf-slow-row { align-items: center; padding-left: 4px; padding-right: 4px; }
+.pf-slow-title { display: inline-flex; gap: 8px; align-items: center; min-width: 0; }
+.pf-days { white-space: nowrap; }
+
+.pf-settings { margin-top: 16px; border: 1px solid var(--border); border-radius: var(--radius); padding: 10px 14px; background: var(--panel); }
+.pf-settings summary { cursor: pointer; font-weight: 600; }
+.pf-settings[open] summary { margin-bottom: 8px; }
+
+.pf-confidence { padding: 10px 12px; border-radius: 8px; font-size: 13px; margin-bottom: 12px; }
+.pf-conf-vahainen { background: #fdf0dc; color: #7a4a00; }
+.pf-conf-kohtalainen { background: #e2f3f8; color: #1d5f73; }
+.pf-conf-hyva { background: #e3f4ea; color: #1f6a3f; }
+.pf-ideas { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; }
+.pf-idea { border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); padding: 12px; display: flex; flex-direction: column; gap: 6px; }
+.pf-idea-top { display: flex; justify-content: space-between; gap: 8px; align-items: flex-start; }
+.pf-score { background: var(--brand); color: #fff; font-weight: 700; font-size: 12px; border-radius: 99px; padding: 2px 8px; }
+.pf-reasons { margin: 0; padding-left: 18px; font-size: 13px; color: var(--text-2); }
+.pf-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.pf-chip { border: 1px solid var(--border-strong); border-radius: 99px; padding: 4px 10px; font-size: 13px; background: var(--panel); }
+.pf-signal { font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 99px; white-space: nowrap; }
+.pf-signal-vahva { background: #d5efdf; color: #175c35; }
+.pf-signal-hyva { background: #e3f4ea; color: #1f7a47; }
+.pf-signal-heikko { background: var(--bg-2); color: var(--text-2); }
+.pf-signal-vahan_dataa { background: var(--bg-2); color: var(--muted); }
+.pf-eval-intro { margin: 0 0 8px; }
+.pf-eval { margin-top: 14px; display: flex; flex-direction: column; gap: 10px; }
+.pf-verdict { padding: 10px 12px; border-radius: 8px; font-weight: 600; }
+.pf-verdict-hyva { background: #e3f4ea; color: #1f6a3f; }
+.pf-verdict-harkitse { background: #fdf0dc; color: #7a4a00; }
+.pf-verdict-heikko { background: #fbe4e1; color: #a1281b; }
+@media (prefers-color-scheme: dark) {
+  .pf-note, .pf-conf-vahainen, .pf-verdict-harkitse { background: #3a2c12; color: #f3cf8f; }
+  .pf-conf-kohtalainen { background: #12303a; color: #a6dcec; }
+  .pf-conf-hyva, .pf-verdict-hyva, .pf-signal-vahva, .pf-signal-hyva, .pf-pill-ok { background: #15372a; color: #9ee0b8; }
+  .pf-verdict-heikko, .pf-pill-bad { background: #3d1a16; color: #f2a79d; }
+  .pf-pill-warn { background: #3a2c12; color: #f3cf8f; }
+  .pf-slow { border-color: #5a4320; }
+}

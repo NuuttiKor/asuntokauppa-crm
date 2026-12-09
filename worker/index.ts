@@ -13,6 +13,7 @@ import { alerts, alertsIngest } from "./alerts";
 import { mdata, mdataIngest } from "./mdata/routes";
 import { maybeBackgroundSync, runScheduled } from "./mdata/cron";
 import { digests, maybeRunDigests } from "./digests";
+import { profit } from "./profit";
 import { adSignals } from "./adSignals/routes";
 import { maybeSignalsSync } from "./adSignals/run";
 import { propertySyncIngest, notifySite, affectsSite, isNative, parseCrmFields } from "./propertySync";
@@ -576,6 +577,8 @@ app.route("/alerts", alerts);
 app.route("/reports", reports);
 app.route("/mdata", mdata);
 app.route("/digests", digests);
+// Kohteen kannattavuus, myyntiaika ja kysyntä, ks. worker/profit.ts
+app.route("/profit", profit);
 // Konversiot ja yleisöt Google Adsiin ja Metaan, ks. worker/adSignals/routes.ts
 app.route("/ad-signals", adSignals);
 

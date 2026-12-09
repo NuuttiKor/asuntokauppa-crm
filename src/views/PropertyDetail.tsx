@@ -13,6 +13,7 @@ import { PropertyContracts } from "./contracts";
 import { PropertyInterest } from "./leads/PropertyInterest";
 import { PropertyCallList, PropertyDrive, PropertySales } from "./sales";
 import { PropertySellerReport } from "./digests/PropertySellerReport";
+import { PropertyProfitBox } from "./profit/PropertyProfit";
 import { PROPERTY_STATUSES, PROPERTY_STATUS_LABELS, type Issue, type Property } from "../../shared/constants";
 import { SYNC_FIELDS, statusToSite } from "../../shared/propertySync";
 
@@ -183,6 +184,7 @@ export function PropertyDetail({ id, onNewIssue }: { id: number; onNewIssue: (d:
           {p.image_url && <img className="detail-cover" src={p.image_url} alt="" loading="lazy" />}
           <WebsiteBox p={p} save={save} />
           <ViewsChart propertyId={p.id} total={p.views_total ?? 0} week={p.views_7d ?? 0} />
+          <PropertyProfitBox propertyId={p.id} />
           <PropertyInterest propertyId={p.id} />
           <PropertyCallList propertyId={p.id} />
           <PropertySales propertyId={p.id} />

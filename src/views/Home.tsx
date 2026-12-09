@@ -6,6 +6,7 @@ import { RoleSummary } from "../components/RoleSummary";
 import { HotLeads } from "./leads/HotLeads";
 import { ReportsTeaser } from "./reports";
 import { CallListsHome, SalesReminders } from "./sales";
+import { SlowSellers } from "./profit";
 import { PROPERTY_STATUSES, PROPERTY_STATUS_LABELS } from "../../shared/constants";
 
 export function HomeView() {
@@ -29,6 +30,7 @@ export function HomeView() {
         </section>
         <CallListsHome />
         <SalesReminders />
+        <SlowSellers />
         <ReportsTeaser />
         <RoleSummary />
         <div className="home-cols">
