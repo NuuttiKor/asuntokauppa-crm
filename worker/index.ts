@@ -11,6 +11,7 @@ import { reports } from "./reports";
 import sales from "./sales";
 import { alerts, alertsIngest } from "./alerts";
 import ideas from "./ideas";
+import { emailQuality } from "./emailQuality/routes";
 import { mdata, mdataIngest } from "./mdata/routes";
 import { maybeBackgroundSync, runScheduled } from "./mdata/cron";
 import { digests, maybeRunDigests } from "./digests";
@@ -578,6 +579,8 @@ app.route("/sales", sales);
 app.route("/alerts", alerts);
 // Ideapankki (whiteboard), ks. worker/ideas.ts
 app.route("/ideas", ideas);
+// Feikki- ja bottiosoitteiden tarkistus, ks. worker/emailQuality/routes.ts
+app.route("/email-quality", emailQuality);
 
 app.route("/reports", reports);
 app.route("/mdata", mdata);

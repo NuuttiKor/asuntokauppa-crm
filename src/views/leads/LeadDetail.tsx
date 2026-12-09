@@ -12,6 +12,7 @@ import { ContactActions, LIcon, ScoreCard, VisitorTimeline, fmtPhone, leadName }
 import { changeStage } from "./LeadsView";
 import { BuyerProfileBox, MatchingProperties, PersonSales } from "../sales";
 import { OriginCard } from "../mdata/OriginCard";
+import { EmailWarning } from "./EmailQuality";
 
 function TextProp({ label, value, onSave, type = "text", placeholder = "–" }: {
   label: string; value: string | null; onSave: (v: string | null) => void; type?: string; placeholder?: string;
@@ -84,6 +85,7 @@ export function LeadDetail({ id }: { id: number }) {
           <ContactActions phone={lead.contact_phone} email={lead.contact_email} />
         </div>
         <main className="detail-main">
+          <EmailWarning leadId={lead.id} email={lead.contact_email ?? null} stage={lead.stage} />
           <section>
             <h3 className="section-title">Viesti</h3>
             <textarea className="detail-desc ld-message" placeholder="Ei viestiä. Kirjoita muistiinpano…" value={msg}

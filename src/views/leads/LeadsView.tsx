@@ -7,6 +7,7 @@ import { Avatar, EmptyState, fmtDate } from "../../components/ui";
 import { Icon } from "../../components/icons";
 import { bumpLeads, useApiData, useCallsCount, useMediaQuery, type LeadItem } from "../../leadsStore";
 import { LEAD_SOURCES, LEAD_SOURCE_LABELS, LEAD_STAGES, LEAD_STAGE_LABELS, type LeadStage, type Warmth } from "../../../shared/leads";
+import { SuspiciousLeadsBanner } from "./EmailQuality";
 import { LIcon, WARMTHS, WARMTH_LABELS, WarmthBadge, leadName, sourceLabel, todayStr } from "./common";
 
 type Scope = "kaikki" | "omat";
@@ -164,6 +165,7 @@ export function LeadsView({ onNew }: { onNew: () => void }) {
           <span className="spacer" /><span className="lb-calls-go">Puhelut →</span>
         </Link>
       )}
+      <SuspiciousLeadsBanner />
 
       {loading && !data ? <div className="lb-loading muted">Ladataan liidejä…</div>
         : error ? <EmptyState title="Liidejä ei voitu ladata">{error}</EmptyState>

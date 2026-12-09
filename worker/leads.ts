@@ -15,6 +15,7 @@ import {
 import { computeLeadScore, type ScoreEvent } from "./scoring";
 import { cleanAcId, cleanEmail, cleanLinkToken, identifyVisitors, newLinkToken, type IdentifyHint } from "./identify";
 import { onContactSaved, onLeadCreated, onLeadStageChanged, type HookEnv } from "./integrations/hooks";
+import { screenIngestLead } from "./emailQuality/routes";
 
 type Env = { DB: D1Database; INGEST_TOKEN?: string; WP_SITE_URL?: string };
 type Vars = { user: User };
@@ -410,6 +411,9 @@ leadRoutes.post("/ingest/lead", requireIngestToken, async (c) => {
   if (!normalizeEmail(b.email) && !normalizePhone(b.phone)) {
     throw new HttpError(400, "Sähköposti tai puhelinnumero vaaditaan");
   }
+  // Feikki- ja bottiosoitteet pysäytetään ennen henkilön ja liidin luontia (worker/emailQuality/routes.ts).
+  const esto = await screenIngestLead(db, b);
+  if (esto) return c.json(esto);
   const source = typeof b.source === "string" && /^[a-z0-9_-]{1,30}$/.test(b.source) ? b.source : "lomake";
   const contact = await findOrCreateContact(db, { ...b, source, marketing_ok: b.marketing_ok === true }, null);
 
