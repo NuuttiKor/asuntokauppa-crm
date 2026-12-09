@@ -26,6 +26,9 @@ import { LeadDetail } from "./views/leads/LeadDetail";
 import { ContactDetail } from "./views/leads/ContactDetail";
 import { LIcon, NewLeadModal, type LIconName, type NewLeadDefaults } from "./views/leads/common";
 import { useCallsCount } from "./leadsStore";
+import { SectionShell } from "./components/SectionShell";
+import { HousingEditor, HousingList } from "./views/housing";
+import { PublishingView } from "./views/housing/Publishing";
 
 const NAV: { to: string; label: string; icon: "home" | "building" | "megaphone" | "chart" | "more"; lead?: LIconName; also?: string[] }[] = [
   { to: "/", label: "Tänään", icon: "home", also: ["/tanaan"] },
@@ -137,7 +140,19 @@ export function App() {
   else if ((m = match("/liidit/:id", path))) content = <LeadDetail key={m.id} id={Number(m.id)} />;
   else if (path === "/tehtavat") content = <IssuesView onNew={openNewIssue} />;
   else if ((m = match("/tehtavat/:id", path))) content = <IssueDetail id={Number(m.id)} />;
-  else if (path === "/kohteet") content = <PropertiesView onNew={() => setNewProperty(true)} />;
+  else if ((m = match("/kohteet/taloyhtiot/:id", path))) content = <HousingEditor key={m.id} id={Number(m.id)} />;
+  else if (path === "/kohteet" || path === "/kohteet/taloyhtiot" || path === "/kohteet/julkaisut")
+    content = (
+      <SectionShell title="Kohteet" path={path} tabs={[
+        { to: "/kohteet", label: "Kohteet" },
+        { to: "/kohteet/taloyhtiot", label: "Taloyhtiösivut" },
+        { to: "/kohteet/julkaisut", label: "Julkaisut" },
+      ]}>
+        {path === "/kohteet" && <PropertiesView onNew={() => setNewProperty(true)} />}
+        {path === "/kohteet/taloyhtiot" && <HousingList />}
+        {path === "/kohteet/julkaisut" && <PublishingView />}
+      </SectionShell>
+    );
   else if ((m = match("/kohteet/:id", path)) || (m = match("/kohteet/:id/:tab", path))) content = <PropertyDetail key={m.id} id={Number(m.id)} tab={m.tab ?? ""} onNewIssue={openNewIssue} />;
   else if (path === "/markkinointi" || (m = match("/markkinointi/:tab", path))) content = <MarketingView tab={m?.tab ?? ""} />;
   else if (path.startsWith("/kauppakirjat")) content = <ContractsRoutes path={path} />;

@@ -84,6 +84,10 @@ export interface SiteFeed {
   overrides: Record<string, Record<string, string | number | null>>;
   hidden: string[];
   rows: Record<string, string>[];
+  // 4.51.0: CRM:ssä ladatut kuvat ja asiakirjat (unique_id -> tiedostot) ja seuraava ajastettu julkaisu,
+  // jolloin lisäosa hakee kohteet uudelleen. Vanhemmat lisäosat ohittavat nämä.
+  media?: Record<string, { kuvat: { url: string; thumb: string; nimi: string }[]; asiakirjat: { label: string; url: string }[] }>;
+  seuraava?: string | null;
 }
 
 // CRM:ssä luodun kohteen tunniste sivustolla. Lisäosa muodostaa siitä unique_id:n 'sheets_' + Kohde-ID.

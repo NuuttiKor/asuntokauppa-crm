@@ -20,6 +20,7 @@ import { profit } from "./profit";
 import { adSignals } from "./adSignals/routes";
 import { maybeSignalsSync } from "./adSignals/run";
 import { propertySyncIngest, notifySite, affectsSite, isNative, parseCrmFields } from "./propertySync";
+import { publishRoutes, publishIngest } from "./sitePublish";
 import { SYNC_COLUMNS, crmSiteRef } from "../shared/propertySync";
 import {
   ISSUE_STATUSES,
@@ -107,6 +108,8 @@ app.post("/ingest/view", requireIngestToken, async (c) => {
 app.route("/ingest/marketing", marketingIngest);
 // Kohteiden synkka WordPressin kanssa, ks. worker/propertySync.ts
 app.route("/ingest/properties", propertySyncIngest);
+// Taloyhtiösivujen esikatselu sivustolle (lisäosa 4.51.0), ks. worker/sitePublish.ts
+app.route("/ingest/housing", publishIngest);
 // Markkinointidata skripteiltä (Google Ads, Google Analytics / Search Console), ks. worker/mdata/routes.ts
 app.route("/ingest/mdata", mdataIngest);
 // Hakuvahti ja suosikit sivustolta, ks. worker/alerts.ts
@@ -285,7 +288,7 @@ const PROPERTY_FIELDS = [
   "title", "address", "postal_code", "city", "property_type", "rooms", "size_m2", "price",
   "status", "owner_id", "drive_url", "site_url", "site_ref", "description",
   "district", "room_count", "sale_price", "company_loan", "maintenance_fee", "financing_fee", "rent",
-  "floor", "housing_company", "plot", "image_url", "web_published", "sales_text", "plot_rent",
+  "floor", "housing_company", "plot", "image_url", "web_published", "sales_text", "plot_rent", "publish_at",
 ] as const;
 
 const PROPERTY_SELECT = `
@@ -302,6 +305,14 @@ function validateProperty(patch: Record<string, unknown>) {
   if ("site_ref" in patch && patch.site_ref !== null && !/^[a-z0-9][a-z0-9_-]{2,119}$/i.test(String(patch.site_ref)))
     throw new HttpError(400, "Sivustotunnisteessa saa olla vain kirjaimia, numeroita, - ja _");
   if ("sales_text" in patch && patch.sales_text !== null) patch.sales_text = String(patch.sales_text).slice(0, 5000);
+  if ("publish_at" in patch) {
+    if (patch.publish_at === null || patch.publish_at === "") patch.publish_at = null;
+    else {
+      const d = new Date(String(patch.publish_at));
+      if (Number.isNaN(d.getTime())) throw new HttpError(400, "Virheellinen julkaisuaika");
+      patch.publish_at = d.toISOString();
+    }
+  }
   for (const f of ["size_m2", "price", "owner_id", "sale_price", "company_loan", "maintenance_fee", "financing_fee", "rent", "plot_rent"]) {
     if (f in patch && patch[f] !== null) {
       const n = Number(patch[f]);
@@ -576,6 +587,8 @@ app.post("/import/properties", async (c) => {
 app.route("/", integrationRoutes);
 // Markkinoinnin tilannekuva, ks. worker/marketing.ts
 app.route("/marketing", marketing);
+// Kohteen tiedostot ja taloyhtiösivut sivustolle, ks. worker/sitePublish.ts
+app.route("/", publishRoutes);
 // Kauppakirjat (worker/contracts.ts)
 app.route("/contracts", contracts);
 // Näytöt, tarjoukset, kaupat, hakutoiveet ja Drive-tiedostot, ks. worker/sales.ts

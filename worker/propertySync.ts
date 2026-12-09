@@ -10,12 +10,13 @@ import { Hono } from "hono";
 import { ingestTokenOk } from "./security";
 import type { Context } from "hono";
 import {
-  SYNC_FIELDS, SYNC_COLUMNS, coerce, statusFromSite, statusToSite, crmKohdeId,
+  SYNC_FIELDS, SYNC_COLUMNS, coerce, statusFromSite, statusToSite, crmKohdeId, crmSiteRef,
   type SiteFeed, type SiteListing,
 } from "../shared/propertySync";
 import type { PropertyStatus } from "../shared/constants";
 import { ingestHistory } from "./siteHistory";
 import { previewData } from "./propertyPreview";
+import { feedMedia } from "./propertyFiles";
 
 type Env = { DB: D1Database; INGEST_TOKEN?: string; WP_SITE_URL?: string };
 type C = Context<{ Bindings: Env }>;
@@ -164,16 +165,29 @@ export function siteOverrides(p: Row, siteStatus: string | null): Record<string,
   return o;
 }
 
+// Ajastettu CRM-kohde näkyy vasta julkaisuhetkellä. Hetki ratkaistaan aina, kun sivusto hakee
+// kohteet (10 min välein ja ajastettuna hetkenä, feed.seuraava), joten Worker ei tarvitse ajastusta.
+export const scheduledLater = (p: Row, nowIso = new Date().toISOString()) =>
+  typeof p.publish_at === "string" && p.publish_at !== "" && p.publish_at > nowIso;
+
 export async function buildFeed(db: D1Database): Promise<SiteFeed> {
   const { results } = await db.prepare(
     "SELECT * FROM properties WHERE site_ref IS NOT NULL OR (source = 'crm' AND web_published = 1) ORDER BY id",
   ).all<Row>();
   const feed: SiteFeed = { version: "", overrides: {}, hidden: [], rows: [] };
+  const nowIso = new Date().toISOString();
+  const refs = new Map<number, string>();
+  let next: string | null = null;
   for (const p of results) {
     const siteStatus = statusToSite(p.status as PropertyStatus);
     if (isNative(p)) {
       if (!p.web_published || !siteStatus || !p.address || !p.city) continue;
+      if (scheduledLater(p, nowIso)) {
+        if (!next || String(p.publish_at) < next) next = String(p.publish_at);
+        continue;
+      }
       feed.rows.push(nativeRow(p, siteStatus));
+      refs.set(p.id, crmSiteRef(p.id));
       continue;
     }
     const ref = String(p.site_ref);
@@ -183,8 +197,11 @@ export async function buildFeed(db: D1Database): Promise<SiteFeed> {
     }
     const o = siteOverrides(p, siteStatus);
     if (Object.keys(o).length) feed.overrides[ref] = o;
+    refs.set(p.id, ref);
   }
-  const json = JSON.stringify([feed.overrides, feed.hidden, feed.rows]);
+  feed.media = await feedMedia(db, refs).catch(() => ({}));
+  feed.seuraava = next;
+  const json = JSON.stringify([feed.overrides, feed.hidden, feed.rows, feed.media, feed.seuraava]);
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(json));
   feed.version = [...new Uint8Array(digest)].slice(0, 8).map((b) => b.toString(16).padStart(2, "0")).join("");
   return feed;
@@ -200,7 +217,7 @@ propertySyncIngest.post("/history", (c) => ingestHistory(c));
 
 // Koskeeko muutos sivustolla näkyvää tietoa?
 export function affectsSite(changedKeys: string[]) {
-  return changedKeys.some((k) => SYNC_COLUMNS.includes(k) || k === "web_published" || k === "description" || k === "crm_fields");
+  return changedKeys.some((k) => SYNC_COLUMNS.includes(k) || k === "web_published" || k === "publish_at" || k === "description" || k === "crm_fields");
 }
 
 // Pyydä sivustoa hakemaan kohteet heti (ei odoteta vastausta). Ilman WP_SITE_URL:ia

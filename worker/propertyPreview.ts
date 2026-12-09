@@ -16,6 +16,8 @@ import type { Context } from "hono";
 import { ingestTokenOk } from "./security";
 import { safeEqual } from "./integrations/util";
 import { isNative, nativeRow, siteOverrides, type Row } from "./propertySync";
+import { feedMedia } from "./propertyFiles";
+import { crmSiteRef } from "../shared/propertySync";
 import { PREVIEW_PATH, PREVIEW_TTL_S, statusToSite } from "../shared/propertySync";
 import type { PropertyStatus } from "../shared/constants";
 
@@ -80,7 +82,10 @@ export async function previewData(c: Context<{ Bindings: Env }>) {
   // Esikatselu näyttää sivun sellaisena kuin se näkyy julkaistuna. Tuleva/arkistoitu kohde näytetään
   // myynnissä olevana, koska juuri sitä sivua ollaan tekemässä.
   const siteStatus = statusToSite(p.status as PropertyStatus) ?? "Myynnissä";
-  if (isNative(p)) return c.json({ ok: true, tyyppi: "rivi", rivi: nativeRow(p, siteStatus) });
+  // CRM:ssä ladatut kuvat ja asiakirjat (lisäosa 4.51.0 näyttää ne, vanhempi ohittaa).
+  const ref = isNative(p) ? crmSiteRef(p.id) : String(p.site_ref);
+  const media = (await feedMedia(c.env.DB, new Map([[p.id, ref]]), p.id).catch(() => ({})) as Record<string, unknown>)[ref] ?? null;
+  if (isNative(p)) return c.json({ ok: true, tyyppi: "rivi", rivi: nativeRow(p, siteStatus), media });
   const o = siteOverrides(p, siteStatus);
-  return c.json({ ok: true, tyyppi: "sivusto", site_ref: String(p.site_ref), muutokset: o });
+  return c.json({ ok: true, tyyppi: "sivusto", site_ref: String(p.site_ref), muutokset: o, media });
 }
