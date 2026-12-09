@@ -1012,6 +1012,8 @@ const parseNum = (v: unknown) => {
 };
 const truthy = (v: unknown) => /^(1|x|k|kyll|on|true|yes)/i.test(String(v ?? "").trim());
 
+type DupRow = { id: number; price: number | null; debt_free_price: number | null; closing_date: string | null; size_m2: number | null; room_count: string | null; postal_code: string | null; city: string | null; notes: string | null; tags: string | null };
+
 /** Vanhojen kauppojen tuonti taulukosta. Rivit: { closing_date, buyer_name, ..., title/address, property_type, room_count, size_m2, debt_free_price }. */
 sales.post("/deals/import", async (c) => {
   const db = c.env.DB;
@@ -1019,7 +1021,7 @@ sales.post("/deals/import", async (c) => {
   const rows = Array.isArray(b.rows) ? (b.rows as Record<string, unknown>[]).slice(0, 2000) : [];
   if (!rows.length) fail(400, "Ei tuotavia rivejä");
   const dry = b.dry_run === true;
-  const result = { created: 0, skipped: 0, linked: 0, buyers_created: 0, errors: [] as { row: number; error: string }[] };
+  const result = { created: 0, skipped: 0, updated: 0, linked: 0, buyers_created: 0, errors: [] as { row: number; error: string }[] };
   const { results: props } = await db.prepare(
     `SELECT p.id, p.title, p.address, p.status, p.room_count, p.rooms,
             EXISTS (SELECT 1 FROM deals d WHERE d.property_id = p.id AND d.status != 'peruttu') AS has_deal
@@ -1067,16 +1069,40 @@ sales.post("/deals/import", async (c) => {
       // Päivättömän rivin kaksoiskappale tunnistetaan kohteesta ja ostajasta (päivä on voitu jo täydentää CRM:ssä,
       // ja samasta talosta voi olla usean eri ostajan kauppoja).
       const email = clip(r.buyer_email, 200)?.toLowerCase() ?? null;
-      const dup = closing
+      const sameBuyer = "(?3 IS NULL OR EXISTS (SELECT 1 FROM deal_buyers db JOIN contacts ct ON ct.id = db.contact_id WHERE db.deal_id = d.id AND lower(ct.email) = ?3))";
+      const dup = (closing
         ? await db.prepare(
-          "SELECT id FROM deals WHERE closing_date = ? AND COALESCE(address, '') = COALESCE(?, '') AND COALESCE(title, '') = COALESCE(?, '') LIMIT 1",
-        ).bind(closing, address, title ?? address).first()
-        : await db.prepare(
-          `SELECT d.id FROM deals d WHERE d.status = 'toteutunut' AND COALESCE(d.address, '') = COALESCE(?1, '') AND COALESCE(d.title, '') = COALESCE(?2, '')
-             AND (?3 IS NULL OR EXISTS (SELECT 1 FROM deal_buyers db JOIN contacts ct ON ct.id = db.contact_id WHERE db.deal_id = d.id AND lower(ct.email) = ?3))
+          "SELECT id, price, debt_free_price, closing_date, size_m2, room_count, postal_code, city, notes, tags FROM deals WHERE closing_date = ? AND COALESCE(address, '') = COALESCE(?, '') AND COALESCE(title, '') = COALESCE(?, '') LIMIT 1",
+        ).bind(closing, address, title ?? address).first<DupRow>()
+        : null)
+        // Päivätön rivi tai aiemmin ilman päivää tuotu sama kauppa: kohde + ostajan sähköposti.
+        ?? await db.prepare(
+          `SELECT d.id, d.price, d.debt_free_price, d.closing_date, d.size_m2, d.room_count, d.postal_code, d.city, d.notes, d.tags FROM deals d
+           WHERE d.status = 'toteutunut' AND COALESCE(d.address, '') = COALESCE(?1, '') AND COALESCE(d.title, '') = COALESCE(?2, '')
+             AND ${closing ? "d.closing_date IS NULL AND ?3 IS NOT NULL AND " : ""}${sameBuyer}
            LIMIT 1`,
-        ).bind(address, title ?? address, email).first();
-      if (dup) { result.skipped++; continue; }
+        ).bind(address, title ?? address, email).first<DupRow>();
+      if (dup) {
+        // Jo CRM:ssä oleva kauppa: täydennetään vain puuttuvat tiedot (hinnat, päivä, koko, tägit), mitään ei ylikirjoiteta.
+        const fill: Record<string, unknown> = {};
+        const kh = parseNum(r.price);
+        if (dup.price == null && (kh ?? price) != null) fill.price = Math.round((kh ?? price)!);
+        if (dup.debt_free_price == null && price != null) fill.debt_free_price = Math.round(price);
+        if (dup.closing_date == null && closing) fill.closing_date = closing;
+        if (dup.size_m2 == null && parseNum(r.size_m2) != null) fill.size_m2 = parseNum(r.size_m2);
+        if (!dup.room_count && r.room_count != null && r.room_count !== "") fill.room_count = String(parseNum(r.room_count) ?? r.room_count);
+        if (!dup.postal_code && clip(r.postal_code, 10)) fill.postal_code = clip(r.postal_code, 10);
+        if (!dup.city && clip(r.city, 100)) fill.city = clip(r.city, 100);
+        if (!dup.notes && clip(r.notes, 2000)) fill.notes = clip(r.notes, 2000);
+        const oldTags = parseTags(dup.tags), addTags = cleanTags(r.tags).filter((t) => !oldTags.includes(t));
+        if (addTags.length) fill.tags = JSON.stringify([...oldTags, ...addTags]);
+        const keys = Object.keys(fill);
+        if (keys.length) {
+          result.updated++;
+          if (!dry) await db.prepare(`UPDATE deals SET ${keys.map((k) => `${k} = ?`).join(", ")}, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = ?`).bind(...keys.map((k) => fill[k]), dup.id).run();
+        } else result.skipped++;
+        continue;
+      }
       const match = matchProp(r, i + 1);
       if (match.property_id) { used.add(match.property_id); result.linked++; }
       if (match.property_id || match.candidates.length) matches.push(match);
@@ -1101,10 +1127,10 @@ sales.post("/deals/import", async (c) => {
   }
   if (!dry) {
     result.buyers_created = ((await db.prepare("SELECT COUNT(*) AS n FROM contacts").first<{ n: number }>())?.n ?? 0) - before;
-    if (result.created) {
+    if (result.created || result.updated) {
       const me = c.get("user").id;
       await db.prepare("INSERT INTO activity_log (user_id, entity_type, entity_id, action, changes) VALUES (?, 'user', ?, 'marketing', ?)")
-        .bind(me, me, JSON.stringify({ kuvaus: [null, `toi ${result.created} vanhaa kauppaa taulukosta (${result.buyers_created} uutta ostajaa)`] })).run();
+        .bind(me, me, JSON.stringify({ kuvaus: [null, `toi ${result.created} vanhaa kauppaa taulukosta (${result.buyers_created} uutta ostajaa)${result.updated ? `, täydensi ${result.updated} kaupan tietoja` : ""}`] })).run();
     }
   }
   return c.json({ ...result, matches });
