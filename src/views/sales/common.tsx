@@ -342,17 +342,31 @@ export type BuyerDraft = { id?: number; name: string; email: string; phone: stri
 const draftKey = (b: BuyerDraft) => b.id ? `id${b.id}` : `${b.email.trim().toLowerCase()}|${b.phone.replace(/\D/g, "")}|${b.name.trim().toLowerCase()}`;
 const toDraft = (b: DealBuyer | ContactHit): BuyerDraft => ({ id: b.id, name: b.name ?? "", email: b.email ?? "", phone: b.phone ?? "", marketing_ok: !!b.marketing_ok });
 
-export function BuyersEditor({ value, onChange }: { value: BuyerDraft[]; onChange: (v: BuyerDraft[]) => void }) {
+export type NewBuyer = { name: string; phone: string; email: string; marketing_ok: boolean };
+export const EMPTY_BUYER: NewBuyer = { name: "", phone: "", email: "", marketing_ok: false };
+export const hasNewBuyer = (n: NewBuyer) => !!(n.name.trim() || n.email.trim() || n.phone.trim());
+/** Lisää kenttiin kirjoitetun, vielä listaan lisäämättömän ostajan listaan (Tallenna-painallus ottaa sen mukaan). */
+export function withPendingBuyer(list: BuyerDraft[], n: NewBuyer): BuyerDraft[] {
+  if (!hasNewBuyer(n)) return list;
+  const b: BuyerDraft = { name: n.name.trim(), phone: n.phone.trim(), email: n.email.trim(), marketing_ok: n.marketing_ok };
+  return list.some((x) => draftKey(x) === draftKey(b)) ? list : [...list, b];
+}
+
+/** Uuden ostajan kentät ovat vanhemman tilassa, jotta Tallenna voi ottaa keskeneräisen ostajan mukaan. */
+export function BuyersEditor({ value, onChange, draft, onDraft }: {
+  value: BuyerDraft[]; onChange: (v: BuyerDraft[]) => void; draft: NewBuyer; onDraft: (n: NewBuyer) => void;
+}) {
   const [adding, setAdding] = useState(value.length === 0);
-  const [n, setN] = useState({ name: "", phone: "", email: "", marketing_ok: false });
+  const n = draft;
+  const setN = onDraft;
   const push = (b: BuyerDraft) => {
     if (!value.some((x) => draftKey(x) === draftKey(b) || (b.id && x.id === b.id))) onChange([...value, b]);
-    setN({ name: "", phone: "", email: "", marketing_ok: false });
+    setN(EMPTY_BUYER);
     setAdding(false);
   };
   const addNew = () => {
-    if (!n.name.trim() && !n.email.trim() && !n.phone.trim()) return;
-    push({ ...n });
+    if (!hasNewBuyer(n)) return;
+    push({ name: n.name.trim(), phone: n.phone.trim(), email: n.email.trim(), marketing_ok: n.marketing_ok });
   };
   return (
     <div className="sl-field sl-field-wide"><span>Ostajat</span>
@@ -373,7 +387,7 @@ export function BuyersEditor({ value, onChange }: { value: BuyerDraft[]; onChang
       {adding ? (
         <div className="sl-buyer-add">
           <ContactPicker onPick={(h) => push(toDraft(h))} placeholder="Hae ostaja CRM:stä nimellä, puhelimella tai sähköpostilla" />
-          <p className="muted small">Tai kirjaa uusi ostaja. Jos sähköposti tai puhelin on jo CRM:ssä, kauppa liitetään siihen henkilöön.</p>
+          <p className="muted small">Tai kirjaa uusi ostaja. Tallenna lisää kenttiin kirjoitetun ostajan Henkilöt-listalle ja kauppaan. Jos sähköposti tai puhelin on jo CRM:ssä, kauppa liitetään siihen henkilöön. Lisää ostaja -napilla voit kirjata useamman ostajan.</p>
           <div className="sl-grid">
             <input value={n.name} onChange={(e) => setN({ ...n, name: e.target.value })} placeholder="Nimi" aria-label="Ostajan nimi" />
             <input type="tel" value={n.phone} onChange={(e) => setN({ ...n, phone: e.target.value })} placeholder="Puhelin" aria-label="Ostajan puhelin" />
@@ -382,7 +396,7 @@ export function BuyersEditor({ value, onChange }: { value: BuyerDraft[]; onChang
           <label className="check"><input type="checkbox" checked={n.marketing_ok} onChange={(e) => setN({ ...n, marketing_ok: e.target.checked })} />Ostaja on antanut markkinointiluvan</label>
           <div className="sl-buyer-add-actions">
             <button type="button" className="btn" disabled={!n.name.trim() && !n.email.trim() && !n.phone.trim()} onClick={addNew}>Lisää ostaja</button>
-            {value.length > 0 && <button type="button" className="link-btn" onClick={() => setAdding(false)}>Peruuta</button>}
+            {value.length > 0 && <button type="button" className="link-btn" onClick={() => { setN(EMPTY_BUYER); setAdding(false); }}>Peruuta</button>}
           </div>
         </div>
       ) : <button type="button" className="link-btn sl-buyer-more" onClick={() => setAdding(true)}>+ Lisää ostaja</button>}
@@ -450,6 +464,7 @@ export function DealModal({ deal, defaults, onClose, onSaved }: {
     init.buyers?.length ? init.buyers.map(toDraft)
       : init.buyer_contact_id ? [{ id: init.buyer_contact_id, name: init.buyer_name ?? "", email: "", phone: "", marketing_ok: false }] : []);
   const [tags, setTags] = useState<string[]>(init.tags ?? []);
+  const [newBuyer, setNewBuyer] = useState<NewBuyer>(EMPTY_BUYER);
   const [contracts, setContracts] = useState<ContractRow[]>([]);
   const [saving, setSaving] = useState(false);
   const [buyerNames, setBuyerNames] = useState<string[]>([]);
@@ -504,7 +519,13 @@ export function DealModal({ deal, defaults, onClose, onSaved }: {
         room_count: f.room_count, size_m2: f.size_m2 ? Number(f.size_m2.replace(",", ".")) : null });
     }
     body.tags = tags;
-    body.buyers = buyers.map((b) => b.id ? { contact_id: b.id } : { name: b.name, email: b.email, phone: b.phone, marketing_ok: b.marketing_ok });
+    if (hasNewBuyer(newBuyer)) {
+      const em = newBuyer.email.trim();
+      if (em && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)) { setSaving(false); return err(new Error("Tarkista ostajan sähköpostiosoite")); }
+      if (!em && !newBuyer.phone.trim()) { setSaving(false); return err(new Error("Anna uudelle ostajalle sähköposti tai puhelin, jotta hänet voi tunnistaa")); }
+    }
+    const allBuyers = withPendingBuyer(buyers, newBuyer);
+    body.buyers = allBuyers.map((b) => b.id ? { contact_id: b.id } : { name: b.name, email: b.email, phone: b.phone, marketing_ok: b.marketing_ok });
     if (!deal) {
       body.lead_id = f.lead_id;
       if (defaults?.offer_id) body.offer_id = defaults.offer_id;
@@ -568,7 +589,7 @@ export function DealModal({ deal, defaults, onClose, onSaved }: {
             <Field label="Pinta-ala m²"><input inputMode="decimal" value={f.size_m2} onChange={set("size_m2")} /></Field>
             <datalist id="sl-types">{PROPERTY_TYPE_OPTIONS.map((t) => <option key={t} value={t} />)}</datalist>
           </>}
-          <BuyersEditor value={buyers} onChange={setBuyers} />
+          <BuyersEditor value={buyers} onChange={setBuyers} draft={newBuyer} onDraft={setNewBuyer} />
           <TagPicker value={tags} onChange={setTags} />
           <Field label="Velaton hinta €"><input inputMode="numeric" value={f.debt_free_price} onChange={set("debt_free_price")} placeholder="esim. 245 000" /></Field>
           <Field label="Kauppahinta €"><input inputMode="numeric" value={f.price} onChange={set("price")} placeholder="velaton miinus yhtiölaina" /></Field>
