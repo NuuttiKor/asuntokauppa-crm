@@ -66,6 +66,12 @@ function WebsiteBox({ p, save }: { p: Property; save: (patch: Partial<Property> 
         <input type="checkbox" checked={!!p.web_published} onChange={(e) => save({ web_published: e.target.checked ? 1 : 0 })} />
         Näytä kohde asuntokauppa.comissa
       </label>
+      {!native && p.site_missing_at && (
+        <p className="small">
+          <b>Poistunut sivustolta {fmtDate(p.site_missing_at)}.</b> Kohdetta ei enää löydy lähteestä ({SOURCE_LABELS[p.source ?? ""] ?? "sivusto"}),
+          esimerkiksi koska se on poistettu myynnistä. Myynnissä tai varattuna ollut kohde siirrettiin Arkistoon. Jos kohde julkaistaan uudelleen, se palaa tähän automaattisesti.
+        </p>
+      )}
       <p className="muted small">
         {native
           ? "Kohde on luotu CRM:ssä. Sivusto hakee sen tiedot täältä."

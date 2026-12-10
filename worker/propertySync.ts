@@ -64,13 +64,14 @@ propertySyncIngest.use("*", async (c, next) => {
 });
 
 propertySyncIngest.post("/sync", async (c) => {
-  const body = await c.req.json<{ listings?: SiteListing[]; site_url?: string }>().catch(() => ({} as { listings?: SiteListing[]; site_url?: string }));
+  type Body = { listings?: SiteListing[]; site_url?: string; complete_sources?: unknown };
+  const body = await c.req.json<Body>().catch(() => ({} as Body));
   if (!Array.isArray(body.listings)) return c.json({ error: "listings puuttuu" }, 400);
   const base = body.site_url && /^https:\/\//.test(body.site_url) ? body.site_url : c.env.WP_SITE_URL;
   const { results } = await c.env.DB.prepare("SELECT * FROM properties WHERE site_ref IS NOT NULL").all<Row>();
   const byRef = new Map(results.map((r) => [String(r.site_ref), r]));
   const stmts: D1PreparedStatement[] = [];
-  let created = 0, updated = 0, unchanged = 0, skipped = 0;
+  let created = 0, updated = 0, unchanged = 0, skipped = 0, returned = 0;
   const ts = now();
   const seen = new Set<string>();
 
@@ -112,7 +113,13 @@ propertySyncIngest.post("/sync", async (c) => {
       if (locked.has(k)) continue;
       if ((existing[k] ?? null) !== v) changes[k] = [existing[k] ?? null, v];
     }
-    const patch: Record<string, unknown> = Object.fromEntries(Object.entries(changes).map(([k, [, v]]) => [k, v]));
+    // Sivustolta poistunut kohde palasi (esim. julkaistu uudelleen Linearissa): synkan arkistoima tila
+    // palautetaan sivuston tilaan silloinkin, kun tila on lukittu CRM:ssä.
+    const back = !!existing.site_missing_at;
+    if (back && existing.status === "arkisto" && data.status !== "arkisto") changes.status = ["arkisto", data.status];
+    if (back) changes.kuvaus = [null, "Kohde palasi sivustolle"];
+    const patch: Record<string, unknown> = Object.fromEntries(Object.entries(changes).filter(([k]) => k !== "kuvaus").map(([k, [, v]]) => [k, v]));
+    if (back) { patch.site_missing_at = null; returned++; }
     if (siteUrl && existing.site_url !== siteUrl) patch.site_url = siteUrl;
     if (Object.keys(patch).length === 0) {
       unchanged++;
@@ -130,6 +137,10 @@ propertySyncIngest.post("/sync", async (c) => {
     updated++;
   }
 
+  // Sivustolta poistuneet kohteet (esim. poistettu myynnistä Linearissa tai rivi poistettu taulukosta).
+  const gone = missingFromSite(results, seen, body.listings, body.complete_sources, ts);
+  stmts.push(...gone.updates.map(([sql, args]) => c.env.DB.prepare(sql).bind(...args)));
+
   if (body.site_url && /^https:\/\/[^\s]+$/.test(body.site_url)) {
     stmts.push(c.env.DB.prepare(
       `INSERT INTO integration_state (key, value, updated_at) VALUES ('wp.site_url', ?, ?)
@@ -140,9 +151,70 @@ propertySyncIngest.post("/sync", async (c) => {
   await c.env.DB.prepare(
     `INSERT INTO integration_state (key, value, updated_at) VALUES ('wp.properties_sync', ?, ?)
      ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
-  ).bind(JSON.stringify({ created, updated, unchanged, skipped, count: seen.size }), ts).run().catch(() => {});
-  return c.json({ ok: true, created, updated, unchanged, skipped });
+  ).bind(JSON.stringify({ created, updated, unchanged, skipped, count: seen.size, removed: gone.removed, returned, held: gone.held }), ts).run().catch(() => {});
+  return c.json({ ok: true, created, updated, unchanged, skipped, removed: gone.removed, returned, held: gone.held });
 });
+
+// Lähteet, joiden koko kohdelista on tässä lähetyksessä. Lisäosan haku palauttaa lähteestä joko kaikki
+// kohteet tai ei mitään (katko, virhe), joten lähde on kattava, kun siitä tuli vähintään yksi kohde.
+// Lisäosa voi myös kertoa lähteet itse (complete_sources). Lähde, josta ei tullut mitään, ohitetaan,
+// jotta Linearin tai taulukon hetkellinen katko ei arkistoi kohteita.
+export function completeSources(listings: SiteListing[], declared: unknown): Set<string> {
+  const out = new Set<string>();
+  for (const l of listings) {
+    const ref = String(l?.site_ref ?? "");
+    if (ref.startsWith("linear_")) out.add("linear");
+    else if (ref.startsWith("sheets_") && !ref.startsWith("sheets_crm-")) out.add("sheets");
+  }
+  if (Array.isArray(declared)) for (const d of declared) if (d === "linear" || d === "sheets") out.add(d);
+  return out;
+}
+
+export const siteSource = (ref: string): string | null =>
+  ref.startsWith("sheets_crm-") ? null : ref.startsWith("linear_") ? "linear" : ref.startsWith("sheets_") ? "sheets" : null;
+
+const SOURCE_NAMES: Record<string, string> = { linear: "Linear", sheets: "Google Sheets" };
+
+// Kohteet, jotka ovat CRM:ssä sivuston kohteina mutta puuttuvat sivuston kohdelistasta.
+// Myynnissä, varattuna tai tulossa ollut kohde siirtyy Arkistoon; myyty pysyy myytynä.
+// Varmistus: jos lähteestä puuttuisi kerralla yli puolet (ja yli 3) sen sivustolla olevista kohteista,
+// mitään ei muuteta, koska kyse on todennäköisemmin vajaasta listasta kuin oikeista poistoista.
+export function missingFromSite(rows: Row[], seen: Set<string>, listings: SiteListing[], declared: unknown, ts: string) {
+  const complete = completeSources(listings, declared);
+  const updates: [string, unknown[]][] = [];
+  let removed = 0, held = 0;
+  const bySource = new Map<string, { onSite: number; missing: Row[] }>();
+  for (const r of rows) {
+    const ref = String(r.site_ref ?? "");
+    const src = siteSource(ref);
+    if (!src || !complete.has(src) || r.site_missing_at) continue;
+    const b = bySource.get(src) ?? { onSite: 0, missing: [] };
+    b.onSite++;
+    if (!seen.has(ref)) b.missing.push(r);
+    bySource.set(src, b);
+  }
+  for (const [src, b] of bySource) {
+    if (!b.missing.length) continue;
+    if (b.missing.length > 3 && b.missing.length * 2 > b.onSite) { held += b.missing.length; continue; }
+    for (const r of b.missing) {
+      const archive = r.status !== "myyty" && r.status !== "arkisto";
+      const changes: Record<string, [unknown, unknown]> = {
+        kuvaus: [null, `Kohde poistui sivustolta (${SOURCE_NAMES[src]})${archive ? ", siirretty Arkistoon" : ""}`],
+      };
+      if (archive) changes.status = [r.status, "arkisto"];
+      updates.push([
+        `UPDATE properties SET site_missing_at = ?${archive ? ", status = 'arkisto'" : ""}, site_synced_at = ?, updated_at = ? WHERE id = ?`,
+        [ts, ts, ts, r.id],
+      ]);
+      updates.push([
+        "INSERT INTO activity_log (user_id, entity_type, entity_id, action, changes) VALUES (NULL, 'property', ?, 'updated', ?)",
+        [r.id, JSON.stringify(changes)],
+      ]);
+      removed++;
+    }
+  }
+  return { updates, removed, held };
+}
 
 // CRM:ssä luotu kohde Sheets-rivin muodossa. Sisäistä kuvausta (description) ei lähetetä sivustolle:
 // julkinen teksti on oma kenttänsä (sales_text -> Myyntiteksti).
