@@ -3,6 +3,8 @@
 import assert from "node:assert/strict";
 import { parseCsv, detectDelimiter } from "../src/views/integrations/csv.ts";
 import { guessMapping, mapRow, parseNumber, parseDate, mapIssueStatus, mapPriority, FIELDS } from "../src/views/integrations/mapping.ts";
+import { addressKey, addressOnlyKey, resolveHoldingUse } from "../shared/propertyImport.ts";
+import { DEFAULT_HOLDING_USES } from "../shared/holdings.ts";
 
 let passed = 0;
 function test(name: string, fn: () => void) {
@@ -90,6 +92,42 @@ test("henkilöt: etu- ja sukunimi, tyyppi, lupa", () => {
   assert.equal(r.email, "maija@example.fi");
   assert.equal(r.kind, "myyja");
   assert.equal(r.marketing_ok, true);
+});
+
+test("sijoituskohteet-pohja: Kohde-ID tunnisteeksi eikä nimeksi", () => {
+  const csv = "Kohde-ID;Status;Taloyhtiö;Osoite;Kaupunki;Kaupunginosa;Tyyppi;m²;Velaton hinta €;Yhtiölaina €\nLHT-001;Myyty;As Oy Laitumenkallio;Ahtialanpolku 4;Lahti;Ahtiala;Kerrostalo;34;24 900 €;2 355 €";
+  const p = parseCsv(csv);
+  const m = guessMapping("properties", p.headers);
+  assert.equal(m.source_ref, 0); assert.equal(m.housing_company, 2); assert.equal(m.district, 5);
+  const r = mapRow("properties", m, p.rows[0]);
+  assert.equal(r.value.source_ref, "LHT-001");
+  assert.equal(r.value.title, "Ahtialanpolku 4, Lahti");
+  assert.equal(r.value.status, "myyty");
+  assert.equal(r.value.price, 24900);
+});
+
+test("Ei myynnissä: käyttötapa-sarake ja tila", () => {
+  const csv = "Osoite;Kaupunki;Tila;Käyttötapa\nPoikkikatu 4 B 18;Lahti;Ei myynnissä;Vuokrakohde\nKiramo 4 AP 55;Jyväskylä;;Autopaikka\nKalevankatu 8 as 66;Jyväskylä;Myynnissä;";
+  const p = parseCsv(csv);
+  const m = guessMapping("properties", p.headers);
+  const rows = p.rows.map((r) => mapRow("properties", m, r).value);
+  assert.equal(rows[0].holding_use, "Vuokrakohde"); assert.equal(rows[0].status, "arkisto");
+  assert.equal(rows[1].status, "arkisto");
+  assert.equal(rows[2].holding_use, undefined); assert.equal(rows[2].status, "markkinoinnissa");
+  assert.equal(resolveHoldingUse("Vuokrakohde", DEFAULT_HOLDING_USES), "vuokrakohde");
+  assert.equal(resolveHoldingUse("autopaikka", DEFAULT_HOLDING_USES), "autopaikka");
+  assert.equal(resolveHoldingUse("Autohallipaikka", DEFAULT_HOLDING_USES), "autopaikka");
+  assert.equal(resolveHoldingUse("Toimisto", DEFAULT_HOLDING_USES), "muu");
+  assert.equal(resolveHoldingUse("", DEFAULT_HOLDING_USES), null);
+  assert.equal(resolveHoldingUse("Kesämökki", DEFAULT_HOLDING_USES), undefined);
+  assert.equal(mapRow("properties", m, ["X 1", "Y", "ei myynnissä", ""]).value.status, "arkisto");
+});
+
+test("osoitteen vertailuavain", () => {
+  assert.equal(addressKey("Kukintie 2 A 1", "Vantaa"), addressKey("kukintie 2 a1", "VANTAA"));
+  assert.notEqual(addressKey("Kukintie 2 A 1", "Vantaa"), addressKey("Kukintie 2 A 6", "Vantaa"));
+  assert.equal(addressOnlyKey("Itäkatu 2 B 18"), "itäkatu2b18");
+  assert.equal(addressKey("", "Lahti"), null);
 });
 
 test("jokaisella kohteella on kentät", () => {

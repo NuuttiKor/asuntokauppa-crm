@@ -6,6 +6,9 @@ import { ISSUE_STATUS_LABELS, PRIORITY_LABELS, PROPERTY_STATUS_LABELS, type Issu
 import { CONTACT_KINDS, CONTACT_KIND_LABELS, type ContactKind } from "../../../shared/leads";
 import { parseCsv, readCsvFile } from "./csv";
 import { FIELDS, TARGET_LABELS, TARGET_SOURCE, guessMapping, mapRow, type Target } from "./mapping";
+import { addressKey, addressOnlyKey, resolveHoldingUse } from "../../../shared/propertyImport";
+import { HOLDING_LABEL } from "../../../shared/holdings";
+import { useHoldingUses } from "../holdings";
 
 const TARGETS: { key: Target; desc: string; how: string }[] = [
   { key: "properties", desc: "Kohdelista Google Sheetsistä", how: "Sheets: Tiedosto → Lataa → CSV" },
@@ -16,9 +19,9 @@ const TARGETS: { key: Target; desc: string; how: string }[] = [
 const ENDPOINT: Record<Target, string> = { properties: "/import/properties", issues: "/import/issues", contacts: "/import/contacts" };
 // Pienet erät pitävät yhden pyynnön tietokantakyselyt Cloudflaren rajoissa.
 const CHUNK: Record<Target, number> = { properties: 10, issues: 25, contacts: 25 };
-const PREVIEW_ROWS = 20;
+const PREVIEW_ROWS = 100;
 
-interface Result { created: number; skipped: number; duplicates: number; linked: number; failed: number; error?: string }
+interface Result { created: number; skipped: number; duplicates: number; linked: number; holdings: number; failed: number; error?: string }
 
 export function ImportPage() {
   const { me, users, properties, reload } = useStore();
@@ -40,11 +43,37 @@ export function ImportPage() {
     setResult(null);
   }, [headersKey, target]);
 
-  const mapped = useMemo(
+  const mappedRaw = useMemo(
     () => (parsed ? parsed.rows.map((r) => mapRow(target, mapping, r, { defaultKind })) : []),
     [parsed, target, mapping, defaultKind],
   );
-  const importable = mapped.filter((m) => !m.skip);
+  const { uses: holdingUses, label: holdingName } = useHoldingUses();
+  // Kohteet: merkitään esikatselussa jo CRM:ssä olevat (sama tunniste tai osoite) ja tuntemattomat käyttötavat.
+  const known = useMemo(() => {
+    const refs = new Set(properties.filter((p) => p.source_ref).map((p) => String(p.source_ref).toLowerCase()));
+    const addrs = new Map<string, string>();
+    for (const p of properties) {
+      const k = addressKey(p.address, p.city);
+      if (k) addrs.set(k, p.title);
+      const k2 = addressOnlyKey(p.address);
+      if (k2 && !addrs.has(k2)) addrs.set(k2, p.title);
+    }
+    return { refs, addrs };
+  }, [properties]);
+  const mapped = useMemo(() => {
+    if (target !== "properties") return mappedRaw;
+    return mappedRaw.map((m) => {
+      if (m.skip) return m;
+      const v = m.value;
+      const h = resolveHoldingUse(v.holding_use, holdingUses);
+      if (h === undefined) return { ...m, skip: `Tuntematon käyttötapa "${String(v.holding_use)}"` };
+      if (v.source_ref && known.refs.has(String(v.source_ref).toLowerCase())) return { ...m, dup: "Jo CRM:ssä (sama tunniste)" };
+      const k = addressKey(v.address, v.city);
+      const hit = (k && known.addrs.get(k)) || (!v.city && v.address ? known.addrs.get(addressOnlyKey(v.address)!) : undefined);
+      return hit ? { ...m, dup: `Jo CRM:ssä: ${hit}` } : m;
+    });
+  }, [mappedRaw, target, holdingUses, known]);
+  const importable = mapped.filter((m) => !m.skip && !m.dup);
 
   if (!me?.is_admin) {
     return (
@@ -66,7 +95,8 @@ export function ImportPage() {
   const run = async () => {
     const rows = importable.map((m) => m.value);
     const size = CHUNK[target];
-    const res: Result = { created: 0, skipped: mapped.length - rows.length, duplicates: 0, linked: 0, failed: 0 };
+    const dupCount = mapped.filter((m) => !m.skip && m.dup).length;
+    const res: Result = { created: 0, skipped: mapped.length - rows.length - dupCount, duplicates: dupCount, linked: 0, holdings: 0, failed: 0 };
     setProgress({ done: 0, total: rows.length });
     setResult(null);
     for (let i = 0; i < rows.length; i += size) {
@@ -74,7 +104,8 @@ export function ImportPage() {
       const body: Record<string, unknown> = { source: TARGET_SOURCE[target], rows: chunk };
       if (target === "issues") body.link_properties = linkProps;
       try {
-        const r = await api.post<{ created: number; skipped: number; duplicates?: number; linked?: number }>(ENDPOINT[target], body);
+        const r = await api.post<{ created: number; skipped: number; duplicates?: number; linked?: number; holdings?: number }>(ENDPOINT[target], body);
+        res.holdings += r.holdings ?? 0;
         res.created += r.created;
         // /import/properties kertoo tuplat osana ohitettuja
         if (r.duplicates != null) { res.duplicates += r.duplicates; res.skipped += r.skipped; }
@@ -189,20 +220,25 @@ export function ImportPage() {
                   <th>#</th>
                   {usedFields.map((f) => <th key={f.key}>{f.label}</th>)}
                   {target === "issues" && linkProps && <th>Kohde</th>}
-                  {mapped.slice(0, PREVIEW_ROWS).some((m) => m.skip) && <th>Huom.</th>}
+                  {mapped.slice(0, PREVIEW_ROWS).some((m) => m.skip || m.dup) && <th>Huom.</th>}
                 </tr>
               </thead>
               <tbody>
                 {mapped.slice(0, PREVIEW_ROWS).map((m, i) => (
-                  <tr key={i} className={m.skip ? "integ-row-skip" : ""}>
+                  <tr key={i} className={m.skip || m.dup ? "integ-row-skip" : ""}>
                     <td className="muted">{i + 1}</td>
                     {usedFields.map((f) => (
-                      <td key={f.key}><Cell target={target} field={f.key} v={m.value} users={users} /></td>
+                      <td key={f.key}>{f.key === "status" && m.value.holding_use
+                        ? <span className="badge">{HOLDING_LABEL}</span>
+                        : f.key === "holding_use"
+                        ? (m.value.holding_use ? <>{HOLDING_LABEL}: {holdingName(resolveHoldingUse(m.value.holding_use, holdingUses) ?? String(m.value.holding_use))}</> : <span className="muted">Myyntikohde</span>)
+                        : <Cell target={target} field={f.key} v={m.value} users={users} />}</td>
                     ))}
                     {target === "issues" && linkProps && (
                       <td>{matchProperty(m.value, properties) ?? <span className="muted">–</span>}</td>
                     )}
-                    {m.skip && <td className="integ-skip-reason">Ohitetaan: {m.skip}</td>}
+                    {m.skip ? <td className="integ-skip-reason">Ohitetaan: {m.skip}</td>
+                      : m.dup ? <td className="integ-skip-reason">Ohitetaan: {m.dup}</td> : null}
                   </tr>
                 ))}
               </tbody>
@@ -221,6 +257,7 @@ export function ImportPage() {
           {result && (
             <div className={`integ-result ${result.failed ? "integ-result-warn" : ""}`} role="status">
               <b>Valmis.</b> Lisättiin {result.created}
+              {result.holdings > 0 && <> ({result.holdings} Ei myynnissä -välilehdelle)</>}
               {result.duplicates > 0 && <>, jo olemassa {result.duplicates}</>}
               {result.skipped > 0 && <>, ohitettiin puutteellisina {result.skipped}</>}
               {target === "issues" && result.linked > 0 && <>, kohteeseen kytkettiin {result.linked}</>}

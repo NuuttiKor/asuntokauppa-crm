@@ -21,7 +21,9 @@ import { adSignals } from "./adSignals/routes";
 import { maybeSignalsSync } from "./adSignals/run";
 import { propertySyncIngest, notifySite, affectsSite, isNative, parseCrmFields } from "./propertySync";
 import { publishRoutes, publishIngest } from "./sitePublish";
-import { holdings, applyHolding, HoldingError } from "./holdings";
+import { holdings, applyHolding, HoldingError, getHoldingUses } from "./holdings";
+import { addressKey, addressOnlyKey, resolveHoldingUse } from "../shared/propertyImport";
+import { holdingLabel } from "../shared/holdings";
 import { SYNC_COLUMNS, crmSiteRef } from "../shared/propertySync";
 import {
   ISSUE_STATUSES,
@@ -585,29 +587,56 @@ app.post("/import/properties", async (c) => {
   if (!c.get("user").is_admin) throw new HttpError(403, "Vain ylläpitäjä voi tuoda tietoja");
   const body = await c.req.json<{ source: string; rows: Record<string, unknown>[] }>();
   if (!Array.isArray(body.rows)) throw new HttpError(400, "Rivit puuttuvat");
+  const db = c.env.DB;
+  // Tuplat tunnistetaan lähteen tunnisteesta (esim. Kohde-ID, jolla sivustolta tulleet kohteet ovat jo CRM:ssä)
+  // tai samasta osoitteesta missä tahansa CRM:n kohteessa, myös sivustolta synkatuissa.
+  const { results: existing } = await db.prepare("SELECT source, source_ref, address, city FROM properties").all<{
+    source: string | null; source_ref: string | null; address: string | null; city: string | null;
+  }>();
+  const refs = new Set(existing.filter((p) => p.source_ref).map((p) => String(p.source_ref).toLowerCase()));
+  const addrs = new Set(existing.map((p) => addressKey(p.address, p.city)).filter((k): k is string => !!k));
+  const addrOnly = new Set(existing.map((p) => addressOnlyKey(p.address)).filter((k): k is string => !!k));
+  const uses = await getHoldingUses(db);
   let created = 0;
   let skipped = 0;
+  let duplicates = 0;
+  let holdingCount = 0;
   for (const raw of body.rows.slice(0, 1000)) {
     const data = pick(raw, PROPERTY_FIELDS);
     try { validateProperty(data); } catch { skipped++; continue; }
     if (!data.title) { skipped++; continue; }
-    const sourceRef = raw.source_ref ? String(raw.source_ref) : null;
-    if (sourceRef) {
-      const exists = await c.env.DB.prepare("SELECT id FROM properties WHERE source = ? AND source_ref = ?")
-        .bind(body.source, sourceRef).first();
-      if (exists) { skipped++; continue; }
+    // Ei myynnissä oleva oma kohde: käyttötapa nimenä tai avaimena, tila aina arkisto eikä sivustolle.
+    const holding = resolveHoldingUse(raw.holding_use, uses);
+    if (holding === undefined) { skipped++; continue; }
+    delete data.holding_use;
+    const sourceRef = raw.source_ref ? String(raw.source_ref).slice(0, 200) : null;
+    const aKey = addressKey(data.address, data.city);
+    const dup = (sourceRef && refs.has(sourceRef.toLowerCase()))
+      || (aKey && addrs.has(aKey))
+      || (!data.city && data.address && addrOnly.has(addressOnlyKey(data.address)!));
+    if (dup) { duplicates++; continue; }
+    if (sourceRef) refs.add(sourceRef.toLowerCase());
+    if (aKey) { addrs.add(aKey); addrOnly.add(addressOnlyKey(data.address)!); }
+    data.web_published = 0;
+    if (holding) {
+      data.holding_use = holding;
+      data.status = "arkisto";
+      data.holding_since = new Date().toISOString();
+      holdingCount++;
     }
     const cols = Object.keys(data);
-    const row = await c.env.DB.prepare(
+    const row = await db.prepare(
       `INSERT INTO properties (${[...cols, "created_by", "source", "source_ref"].join(", ")})
        VALUES (${[...cols, "", "", ""].map(() => "?").join(", ")}) RETURNING id`,
     )
       .bind(...cols.map((k) => data[k]), c.get("user").id, body.source, sourceRef)
       .first<{ id: number }>();
-    await logActivity(c, "property", row!.id, "imported", { source: [null, body.source] });
+    await logActivity(c, "property", row!.id, "imported", holding
+      ? { source: [null, body.source], kuvaus: [null, `toi kohteen pois myynnistä (${holdingLabel(uses, holding)})`], holding: [null, holding] }
+      : { source: [null, body.source] });
     created++;
   }
-  return c.json({ created, skipped });
+  return c.json({ created, skipped, duplicates, holdings: holdingCount });
 });
 
 app.route("/", integrationRoutes);
