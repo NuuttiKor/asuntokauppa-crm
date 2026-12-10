@@ -1025,7 +1025,7 @@ sales.post("/deals/import", async (c) => {
   const { results: props } = await db.prepare(
     `SELECT p.id, p.title, p.address, p.status, p.room_count, p.rooms,
             EXISTS (SELECT 1 FROM deals d WHERE d.property_id = p.id AND d.status != 'peruttu') AS has_deal
-     FROM properties p WHERE p.address IS NOT NULL OR p.title IS NOT NULL`,
+     FROM properties p WHERE p.holding_use IS NULL AND (p.address IS NOT NULL OR p.title IS NOT NULL)`, // ei omia ei-myynnissä-kohteita
   ).all<{ id: number; title: string; address: string | null; status: string; room_count: string | null; rooms: string | null; has_deal: number }>();
   const keyed = props.map((p) => ({ ...p, key: addressKey(p.address) ?? addressKey(p.title), n: propertyRooms(p) }));
   const used = new Set<number>();

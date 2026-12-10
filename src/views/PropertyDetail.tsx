@@ -18,6 +18,8 @@ import { PROPERTY_STATUSES, PROPERTY_STATUS_LABELS, type Issue, type Property } 
 import { SYNC_FIELDS, statusToSite } from "../../shared/propertySync";
 import { EditableField, type Field } from "../components/EditableField";
 import { ListingPageTab } from "./listing";
+import { HOLDING_OPTION, PropertyHoldingBox, statusPatch, statusValue, useHoldingUses } from "./holdings";
+import { HOLDING_LABEL } from "../../shared/holdings";
 
 const FIELDS: Field[] = [
   { key: "address", label: "Osoite" },
@@ -133,6 +135,7 @@ const TABS = [
 export function PropertyDetail({ id, tab = "", onNewIssue }: { id: number; tab?: string; onNewIssue: (d: Partial<Issue>) => void }) {
   const { properties, issues, users, upsertProperty, toast } = useStore();
   const { navigate } = useRouter();
+  const { uses, label: holdingName } = useHoldingUses();
   const p = properties.find((x) => x.id === id);
   const [title, setTitle] = useState(p?.title ?? "");
   const [desc, setDesc] = useState(p?.description ?? "");
@@ -178,8 +181,8 @@ export function PropertyDetail({ id, tab = "", onNewIssue }: { id: number; tab?:
         <main className="detail-main">
           {cur === "" && <>
             {p.image_url && <img className="detail-cover" src={p.image_url} alt="" loading="lazy" />}
-            <WebsiteBox p={p} save={save} />
-            <ViewsChart propertyId={p.id} total={p.views_total ?? 0} week={p.views_7d ?? 0} />
+            {p.holding_use ? <PropertyHoldingBox p={p} save={save} /> : <WebsiteBox p={p} save={save} />}
+            {!p.holding_use && <ViewsChart propertyId={p.id} total={p.views_total ?? 0} week={p.views_7d ?? 0} />}
             <section>
               <div className="section-head">
                 <h3 className="section-title">Tehtävät</h3>
@@ -212,12 +215,25 @@ export function PropertyDetail({ id, tab = "", onNewIssue }: { id: number; tab?:
           <div className="prop">
             <span className="prop-label">Tila</span>
             <label className="prop-value">
-              <span className={`dot dot-${p.status}`} />
-              <select value={p.status} onChange={(e) => save({ status: e.target.value as Property["status"] })}>
-                {PROPERTY_STATUSES.map((s) => <option key={s} value={s}>{PROPERTY_STATUS_LABELS[s]}</option>)}
+              <span className={`dot dot-${p.holding_use ? "holding" : p.status}`} />
+              <select value={statusValue(p)} onChange={(e) => { const patch = statusPatch(p, e.target.value, uses); if (patch) save(patch); }}>
+                {PROPERTY_STATUSES.filter((s) => s !== "arkisto").map((s) => <option key={s} value={s}>{PROPERTY_STATUS_LABELS[s]}</option>)}
+                <option value={HOLDING_OPTION}>{HOLDING_LABEL}</option>
+                <option value="arkisto">{PROPERTY_STATUS_LABELS.arkisto}</option>
               </select>
             </label>
           </div>
+          {p.holding_use && (
+            <div className="prop">
+              <span className="prop-label">Käyttötapa</span>
+              <label className="prop-value">
+                <select value={p.holding_use} onChange={(e) => save({ holding_use: e.target.value })} aria-label="Käyttötapa">
+                  {uses.map((u) => <option key={u.key} value={u.key}>{u.label}</option>)}
+                  {!uses.some((u) => u.key === p.holding_use) && <option value={p.holding_use}>{holdingName(p.holding_use)}</option>}
+                </select>
+              </label>
+            </div>
+          )}
           <div className="prop">
             <span className="prop-label">Vastuuhenkilö</span>
             <label className="prop-value">

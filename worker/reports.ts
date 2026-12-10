@@ -772,7 +772,8 @@ type PropRow = {
 };
 
 async function propertyRows(db: D1Database, p: Period, onlyId?: number) {
-  const where = onlyId ? "WHERE id = ?" : "";
+  // Ei myynnissä olevat omat kohteet (vuokrakohteet, autopaikat ym.) eivät kuulu myynnin raportteihin.
+  const where = onlyId ? "WHERE id = ?" : "WHERE holding_use IS NULL";
   const binds = onlyId ? [onlyId] : [];
   const { results: props } = await db.prepare(
     `SELECT id, title, city, status, price, owner_id, created_at, site_ref, address, size_m2, rooms FROM properties ${where}`,

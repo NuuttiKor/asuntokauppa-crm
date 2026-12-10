@@ -21,7 +21,9 @@ export function Avatar({ user, size = 20 }: { user?: User | null; size?: number 
   );
 }
 
-export function PropertyStatusBadge({ status }: { status: PropertyStatus }) {
+// holding = ei myynnissä olevan oman kohteen käyttötapa (esim. "Vuokrakohde"), joka näytetään tilan sijaan.
+export function PropertyStatusBadge({ status, holding }: { status: PropertyStatus; holding?: string | null }) {
+  if (holding) return <span className="badge badge-holding" title="Ei myynnissä">{holding}</span>;
   return <span className={`badge badge-${status}`}>{PROPERTY_STATUS_LABELS[status]}</span>;
 }
 

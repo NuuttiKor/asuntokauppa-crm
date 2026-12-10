@@ -3,7 +3,7 @@ import { api } from "../api";
 import { useStore } from "../store";
 import { Link } from "../router";
 import { Avatar, fmtRelative } from "../components/ui";
-import { useDescribeChange } from "../components/Timeline";
+import { useDescribeChange, visibleChanges } from "../components/Timeline";
 import type { Activity } from "../../shared/constants";
 import { contractHref, describeContractActivity } from "./contracts";
 
@@ -14,7 +14,7 @@ export function ActivityFeed({ limit = 100 }: { limit?: number }) {
   useEffect(() => { api.get<Activity[]>(`/activity?limit=${limit}`).then(setItems).catch(() => {}); }, [limit]);
   const href = (a: Activity) => a.entity_type.startsWith("contract") ? contractHref(a) :
     ({ issue: `/tehtavat/${a.entity_id}`, property: `/kohteet/${a.entity_id}`, lead: `/liidit/${a.entity_id}`, contact: `/henkilot/${a.entity_id}`,
-       email_send: "/markkinointi/sahkoposti", idea: `/ideat/${a.entity_id}`, idea_group: "/ideat", marketing_event: "/markkinointi/kalenteri", ad_signals: "/asetukset/mainosalustat" } as Record<string, string>)[a.entity_type] ?? "/asetukset/tiimi";
+       email_send: "/markkinointi/sahkoposti", idea: `/ideat/${a.entity_id}`, idea_group: "/ideat", marketing_event: "/markkinointi/kalenteri", ad_signals: "/asetukset/mainosalustat", holding_uses: "/kohteet" } as Record<string, string>)[a.entity_type] ?? "/asetukset/tiimi";
   const verb = (a: Activity) => {
     if (a.entity_type.startsWith("contract")) return describeContractActivity(a);
     if (a.action === "created")
@@ -24,7 +24,7 @@ export function ActivityFeed({ limit = 100 }: { limit?: number }) {
     if (a.action === "commented") return "kommentoi";
     if (a.action === "deleted") return a.entity_type === "idea" ? "poisti idean" : "poisti tehtävän";
     if (a.action === "updated" && a.changes)
-      return Object.entries(a.changes).map(([f, [, to]]) => describe(a.entity_type, f, to)).join(", ") + " –";
+      return visibleChanges(a.changes).map(([f, [, to]]) => describe(a.entity_type, f, to)).join(", ") + " –";
     return a.action;
   };
   return (

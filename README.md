@@ -52,6 +52,19 @@ POST /api/ingest/marketing/email-send
 Luvut ovat kampanjan kokonaismääriä, joten saman tiedon voi lähettää uudelleen. Kanava merkitään tällöin
 automaattiseksi (*auto*). Kanavat: `website, etuovi, oikotie, meta, google_ads, chatgpt_ads, email, some`.
 
+## Ei myynnissä olevat omat kohteet
+
+**Kohteet › Ei myynnissä** (`/kohteet#ei-myynnissa`): omat kohteet, jotka eivät ole myynnissä eikä myyntiin tuloa tiedetä,
+esim. vuokrakohteet, Airbnb-asunnot ja autopaikat. Kohteella on käyttötapa (`properties.holding_use`, lista muokattavissa
+painikkeella *Muokkaa käyttötapoja*, tallessa `integration_state`-avaimessa `holding.uses`).
+
+- Kohde siirretään tänne kohteen sivulla valinnalla *Tila › Ei myynnissä* tai luodaan suoraan välilehden *Lisää kohde* -napista.
+- Tällaisen kohteen tila on aina `arkisto`, joten myynnin näkymät, raportit, kannattavuus, soittolistat, ostajaehdotukset ja
+  markkinointi ohittavat sen. Kohteet-raportti, kannattavuus ja vanhojen kauppojen tuonti suodattavat lisäksi `holding_use IS NULL`.
+- Sivusto ei näytä kohdetta, eikä kohdesynkka muuta sen tilaa tai arkistoi sitä (`worker/propertySync.ts`).
+- *Siirrä myyntiin* (tai minkä tahansa myyntitilan valinta) tyhjentää käyttötavan; kohde saa tilan Tuleva.
+- Siirrot kirjautuvat tapahtumalokiin tekijän nimellä. Koodi: `shared/holdings.ts`, `worker/holdings.ts`, `src/views/holdings/`.
+
 ## Raportit
 
 **Raportit-sivu** (`/raportit`, pikanäppäin `G` + `R`, etusivulla tiivistelmä). Kaikki luvut lasketaan olemassa olevasta

@@ -1,0 +1,17 @@
+/* Ei myynnissä olevat omat kohteet (vuokrakohteet, Airbnb, autopaikat ym.) */
+.hd-intro { padding: 12px 24px 0; display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; }
+.hd-intro p { margin: 0; flex: 1 1 320px; color: var(--text-2); font-size: 13px; }
+.hd-filters { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 24px 0; }
+.hd-filter { height: 28px; padding: 0 10px; border: 1px solid var(--border); border-radius: 14px; background: var(--bg); font-size: 13px; color: var(--text-2); cursor: pointer; }
+.hd-filter-active { border-color: #8b5cf6; color: #5b21b6; background: color-mix(in srgb, #8b5cf6 10%, transparent); }
+.hd-sum { display: flex; flex-wrap: wrap; gap: 16px; padding: 10px 24px 0; font-size: 13px; color: var(--text-2); }
+.hd-sum b { color: var(--text); }
+.hd-uses { display: flex; flex-direction: column; gap: 8px; }
+.hd-use-row { display: flex; gap: 8px; align-items: center; }
+.hd-use-row input { flex: 1; }
+.hd-box { border: 1px solid color-mix(in srgb, #8b5cf6 35%, transparent); background: color-mix(in srgb, #8b5cf6 6%, transparent); border-radius: 10px; padding: 12px 14px; }
+.hd-box p { margin: 4px 0 0; font-size: 13px; }
+.hd-box .hd-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+@media (max-width: 760px) {
+  .hd-intro, .hd-filters, .hd-sum { padding-left: 16px; padding-right: 16px; }
+}

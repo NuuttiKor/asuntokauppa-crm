@@ -108,6 +108,9 @@ propertySyncIngest.post("/sync", async (c) => {
 
     // Olemassa oleva: päivitä kentät, joita ei ole muokattu CRM:ssä.
     const locked = new Set(parseCrmFields(existing.crm_fields));
+    // Ei myynnissä oleva oma kohde (vuokrakohde, autopaikka ym., ks. worker/holdings.ts): sivusto ei koskaan muuta sen tilaa.
+    const holding = !!existing.holding_use;
+    if (holding) locked.add("status");
     const changes: Record<string, [unknown, unknown]> = {};
     for (const [k, v] of Object.entries(data)) {
       if (locked.has(k)) continue;
@@ -116,7 +119,7 @@ propertySyncIngest.post("/sync", async (c) => {
     // Sivustolta poistunut kohde palasi (esim. julkaistu uudelleen Linearissa): synkan arkistoima tila
     // palautetaan sivuston tilaan silloinkin, kun tila on lukittu CRM:ssä.
     const back = !!existing.site_missing_at;
-    if (back && existing.status === "arkisto" && data.status !== "arkisto") changes.status = ["arkisto", data.status];
+    if (back && !holding && existing.status === "arkisto" && data.status !== "arkisto") changes.status = ["arkisto", data.status];
     if (back) changes.kuvaus = [null, "Kohde palasi sivustolle"];
     const patch: Record<string, unknown> = Object.fromEntries(Object.entries(changes).filter(([k]) => k !== "kuvaus").map(([k, [, v]]) => [k, v]));
     if (back) { patch.site_missing_at = null; returned++; }
@@ -188,6 +191,7 @@ export function missingFromSite(rows: Row[], seen: Set<string>, listings: SiteLi
     const ref = String(r.site_ref ?? "");
     const src = siteSource(ref);
     if (!src || !complete.has(src) || r.site_missing_at) continue;
+    if (r.holding_use) continue; // ei myynnissä oleva oma kohde: poistuminen sivustolta on odotettua, ei kosketa
     const b = bySource.get(src) ?? { onSite: 0, missing: [] };
     b.onSite++;
     if (!seen.has(ref)) b.missing.push(r);
@@ -252,6 +256,11 @@ export async function buildFeed(db: D1Database): Promise<SiteFeed> {
   let next: string | null = null;
   for (const p of results) {
     const siteStatus = statusToSite(p.status as PropertyStatus);
+    // Ei myynnissä oleva oma kohde ei näy sivustolla missään tilanteessa.
+    if (p.holding_use) {
+      if (!isNative(p)) feed.hidden.push(String(p.site_ref));
+      continue;
+    }
     if (isNative(p)) {
       if (!p.web_published || !siteStatus || !p.address || !p.city) continue;
       if (scheduledLater(p, nowIso)) {
