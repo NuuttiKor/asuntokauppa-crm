@@ -14,12 +14,12 @@ import { PropertyInterest } from "./leads/PropertyInterest";
 import { PropertyCallList, PropertyDrive, PropertySales } from "./sales";
 import { PropertySellerReport } from "./digests/PropertySellerReport";
 import { PropertyProfitBox } from "./profit/PropertyProfit";
+import { HOLDING_OPTION, PropertyHoldingBox, statusPatch, statusValue, useHoldingUses } from "./holdings";
+import { HOLDING_LABEL } from "../../shared/holdings";
 import { PROPERTY_STATUSES, PROPERTY_STATUS_LABELS, type Issue, type Property } from "../../shared/constants";
 import { SYNC_FIELDS, statusToSite } from "../../shared/propertySync";
 import { EditableField, type Field } from "../components/EditableField";
 import { ListingPageTab } from "./listing";
-import { HOLDING_OPTION, PropertyHoldingBox, statusPatch, statusValue, useHoldingUses } from "./holdings";
-import { HOLDING_LABEL } from "../../shared/holdings";
 
 const FIELDS: Field[] = [
   { key: "address", label: "Osoite" },

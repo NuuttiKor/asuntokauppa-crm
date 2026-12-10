@@ -14,7 +14,7 @@ export function ActivityFeed({ limit = 100 }: { limit?: number }) {
   useEffect(() => { api.get<Activity[]>(`/activity?limit=${limit}`).then(setItems).catch(() => {}); }, [limit]);
   const href = (a: Activity) => a.entity_type.startsWith("contract") ? contractHref(a) :
     ({ issue: `/tehtavat/${a.entity_id}`, property: `/kohteet/${a.entity_id}`, lead: `/liidit/${a.entity_id}`, contact: `/henkilot/${a.entity_id}`,
-       email_send: "/markkinointi/sahkoposti", idea: `/ideat/${a.entity_id}`, idea_group: "/ideat", marketing_event: "/markkinointi/kalenteri", ad_signals: "/asetukset/mainosalustat", holding_uses: "/kohteet" } as Record<string, string>)[a.entity_type] ?? "/asetukset/tiimi";
+       email_send: "/markkinointi/sahkoposti", idea: `/ideat/${a.entity_id}`, idea_group: "/ideat", marketing_event: "/markkinointi/kalenteri", ad_signals: "/asetukset/mainosalustat" } as Record<string, string>)[a.entity_type] ?? "/asetukset/tiimi";
   const verb = (a: Activity) => {
     if (a.entity_type.startsWith("contract")) return describeContractActivity(a);
     if (a.action === "created")
@@ -37,7 +37,7 @@ export function ActivityFeed({ limit = 100 }: { limit?: number }) {
             {a.action === "deleted" ? (
               <em>{String(a.changes?.title?.[0] ?? "")}</em>
             ) : (
-              <Link to={href(a)} className="feed-link">{a.entity_title ?? `#${a.entity_id}`}</Link>
+              <Link to={a.entity_type === "holding_uses" ? "/kohteet" : href(a)} className="feed-link">{a.entity_title ?? `#${a.entity_id}`}</Link>
             )}
             <div className="muted small">{fmtRelative(a.created_at)}</div>
           </div>
