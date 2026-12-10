@@ -106,6 +106,7 @@ export function StatusPage() {
   if (!s) return <div className="page-pad muted">Ladataan…</div>;
 
   const wp = s.wordpress;
+  const syncHeld = (() => { try { return Number(JSON.parse(wp.properties_sync?.result ?? "{}").held ?? 0); } catch { return 0; } })();
   const ac = s.activecampaign;
   const acErrorNewer = ac.last_error && (!ac.last_sync || ac.last_error.at > ac.last_sync.at);
   const wpTone: Tone = !wp.ingest_token_set ? "off" : wp.last_event_at ? "ok" : "warn";
@@ -138,6 +139,7 @@ export function StatusPage() {
           <Metric label="Liidejä sivustolta 7 pv" value={wp.leads_7d} />
           <Metric label="Puhelinklikkauksia 7 pv" value={wp.calls_7d} />
           <Metric label="Kohteet sivustolta" value={wp.properties_sync ? `${fmtRelative(wp.properties_sync.at)} (${JSON.parse(wp.properties_sync.result ?? "{}").count ?? 0} kohdetta)` : "Ei vielä"} />
+          {syncHeld > 0 && <Metric label="Poistuneet odottavat" value={`${syncHeld} kohdetta puuttui kerralla, ei arkistoitu (tarkista Linear / taulukko)`} warn />}
           <Metric label="Kohdehistoria sivustolta" value={wp.properties_history ? `${fmtRelative(wp.properties_history.at)} (${JSON.parse(wp.properties_history.result ?? "{}").total ?? 0} merkintää)` : "Ei vielä (lisäosa 4.48.0)"} />
           <Metric label="Muutosilmoitus sivustolle" value={wp.notify ? `${fmtRelative(wp.notify.at)} · HTTP ${JSON.parse(wp.notify.result ?? "{}").status ?? "?"}` : "–"} />
         </Card>
