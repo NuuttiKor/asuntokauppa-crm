@@ -18,6 +18,7 @@ import { PROPERTY_STATUSES, PROPERTY_STATUS_LABELS, type Issue, type Property } 
 import { SYNC_FIELDS, statusToSite } from "../../shared/propertySync";
 import { EditableField, type Field } from "../components/EditableField";
 import { ListingPageTab } from "./listing";
+import { PropertyRentalTab } from "./rentals";
 
 const FIELDS: Field[] = [
   { key: "address", label: "Osoite" },
@@ -123,6 +124,7 @@ function ViewsChart({ propertyId, total, week }: { propertyId: number; total: nu
 const TABS = [
   { key: "", label: "Yleiskuva" },
   { key: "myyntisivu", label: "Myyntisivu" },
+  { key: "vuokraus", label: "Vuokraus" },
   { key: "ostajat", label: "Ostajat" },
   { key: "markkinointi", label: "Markkinointi" },
   { key: "talous", label: "Talous" },
@@ -161,7 +163,7 @@ export function PropertyDetail({ id, tab = "", onNewIssue }: { id: number; tab?:
         <button className="btn btn-primary" onClick={() => window.dispatchEvent(new Event("kirjaa:avaa"))}><Icon name="plus" size={14} />Kirjaa</button>
         {p.drive_url && <a className="btn" href={p.drive_url} target="_blank" rel="noreferrer"><Icon name="folder" size={14} />Kuvat ja dokumentit</a>}
       </header>
-      <div className={`detail-body ${cur ? "pd-subtab" : ""} ${cur === "myyntisivu" ? "pd-wide" : ""}`}>
+      <div className={`detail-body ${cur ? "pd-subtab" : ""} ${cur === "myyntisivu" || cur === "vuokraus" ? "pd-wide" : ""}`}>
         <div className="detail-titlebox">
           <input className="detail-title" value={title} onChange={(e) => setTitle(e.target.value)}
             onBlur={() => title.trim() && title !== p.title && save({ title })}
@@ -189,6 +191,7 @@ export function PropertyDetail({ id, tab = "", onNewIssue }: { id: number; tab?:
             </section>
           </>}
           {cur === "myyntisivu" && <ListingPageTab p={p} save={save} />}
+          {cur === "vuokraus" && <PropertyRentalTab p={p} />}
           {cur === "ostajat" && <>
             <PropertyInterest propertyId={p.id} />
             <PropertySales propertyId={p.id} />
@@ -208,7 +211,7 @@ export function PropertyDetail({ id, tab = "", onNewIssue }: { id: number; tab?:
           </>}
           {cur === "historia" && <Timeline entityType="property" entityId={p.id} refreshKey={p.updated_at} />}
         </main>
-        {cur !== "myyntisivu" && <aside className="detail-side">
+        {cur !== "myyntisivu" && cur !== "vuokraus" && <aside className="detail-side">
           <div className="prop">
             <span className="prop-label">Tila</span>
             <label className="prop-value">

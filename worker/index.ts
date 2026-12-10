@@ -12,6 +12,7 @@ import { reports } from "./reports";
 import sales from "./sales";
 import { alerts, alertsIngest } from "./alerts";
 import ideas from "./ideas";
+import { rentals, rentalsIngest } from "./rentals";
 import { emailQuality } from "./emailQuality/routes";
 import { mdata, mdataIngest } from "./mdata/routes";
 import { maybeBackgroundSync, runScheduled } from "./mdata/cron";
@@ -114,6 +115,8 @@ app.route("/ingest/housing", publishIngest);
 app.route("/ingest/mdata", mdataIngest);
 // Hakuvahti ja suosikit sivustolta, ks. worker/alerts.ts
 app.route("/ingest/alerts", alertsIngest);
+// Vuokralaisten yhteydenotot sivustolta ja myöhemmin portaaleista, ks. worker/rentals.ts
+app.route("/ingest/rentals", rentalsIngest);
 
 // ---------------------------------------------------------------------------
 // Kirjautunut käyttäjä
@@ -542,6 +545,7 @@ app.get("/activity", async (c) => {
         WHEN 'contract_template' THEN (SELECT name FROM contract_templates WHERE id = a.entity_id)
         WHEN 'idea' THEN (SELECT title FROM ideas WHERE id = a.entity_id)
         WHEN 'idea_group' THEN (SELECT title FROM idea_groups WHERE id = a.entity_id)
+        WHEN 'rental_applicant' THEN (SELECT COALESCE(name, email, phone, 'Vuokralainen') FROM rental_applicants WHERE id = a.entity_id)
       END AS entity_title
     FROM activity_log a`;
   const stmt = type && id
@@ -597,6 +601,8 @@ app.route("/sales", sales);
 app.route("/alerts", alerts);
 // Ideapankki (whiteboard), ks. worker/ideas.ts
 app.route("/ideas", ideas);
+// Vuokrailmoitukset ja vuokralaiset, ks. worker/rentals.ts
+app.route("/rentals", rentals);
 // Feikki- ja bottiosoitteiden tarkistus, ks. worker/emailQuality/routes.ts
 app.route("/email-quality", emailQuality);
 

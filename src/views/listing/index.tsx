@@ -9,6 +9,7 @@ import { fmtEur } from "../../components/ui";
 import { statusToSite } from "../../../shared/propertySync";
 import type { Property } from "../../../shared/constants";
 import { PropertyFiles } from "./Files";
+import { RentalBox } from "../rentals";
 import "./listing.css";
 
 type Save = (patch: Partial<Property>) => Promise<void> | void;
@@ -116,6 +117,7 @@ export function ListingPageTab({ p, save }: { p: Property; save: Save }) {
         <PropertyFiles propertyId={p.id} onChange={() => setFilesRev((n) => n + 1)} />
         <section className="lp-group"><EditableField field={COVER_FIELD} value={p.image_url} onSave={(v) => save({ image_url: v } as Partial<Property>)} /></section>
         <PublishBox p={p} save={save} missing={m} />
+        <RentalBox p={p} />
       </div>
       <PreviewPanel p={p} missing={m} rev={filesRev} />
     </div>

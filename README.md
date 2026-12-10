@@ -246,3 +246,19 @@ node --experimental-strip-types scripts/test-import-e2e.ts http://127.0.0.1:5173
 
 Meta (liidilomakkeet ja mainoskulut), Google Ads, Google Analytics 4, Search Console ja ChatGPT-mainonta.
 Integraatiot-sivulla on kunkin kohdalla selitys siitä, mitä pääsyä ne vaativat ja mitä CRM niistä näyttäisi.
+
+## Vuokrailmoitukset ja vuokralaiset
+
+- **Kohteen Myyntisivulla** laatikko *Vuokrailmoitus* → **Tee vuokrailmoitus**. Ilmoitus avautuu kohteen **Vuokraus**-välilehdelle
+  (`/kohteet/:id/vuokraus`). Osoite, koko, huoneet, kerros ja kuvat tulevat kohteelta (muokataan Myyntisivulla), ilmoitukselle
+  täytetään vain vuokra, vakuus, vapautuminen, sopimustyyppi, maksut, varustelu, otsikko ja teksti. Pohjaksi vuokra kohteen
+  sijoituslaskelmasta ja vakuudeksi 2 kk vuokra.
+- Tila: luonnos → haussa → vuokrattu (→ takaisin hakuun) / arkisto. Esikatselu ja **Kopioi teksti** portaaleihin liittämistä varten,
+  kunnes suora portaalijulkaisu on käytössä (`rental_listings.portals` varattu sitä varten).
+- **Vuokralaiset** omassa taulussaan (`rental_applicants`), eivät liidejä: eivät näy myyntiputkessa, myynnin raporteissa,
+  ostajaehdotuksissa, mainosyleisöissä eivätkä ActiveCampaignissa. Jos sama sähköposti tai puhelin on jo henkilönä, vuokralainen
+  näkyy myös hänen sivullaan. Kaikki vuokralaiset: **Asiakkaat › Vuokralaiset**; kaikki ilmoitukset: **Kohteet › Vuokrailmoitukset**.
+- Sivusto / portaalit: `POST /api/ingest/rentals/inquiry` (Bearer `INGEST_TOKEN`)
+  `{ site_ref | site_url | property_id, name, email, phone, message, move_in, household, source: "sivusto"|"vuokraovi"|"oikotie"|"vuokranet"|"sahkoposti"|"muu", external_ref }`.
+  Sama `external_ref` tai sama sähköposti samaan kohteeseen 7 päivän sisällä ei tee tuplaa.
+- Koodi: `worker/rentals.ts`, `shared/rentals.ts`, `src/views/rentals/`, migraatio `1900_vuokrailmoitukset.sql`.
