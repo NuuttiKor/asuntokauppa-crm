@@ -24,6 +24,8 @@ export const TARGET_SOURCE: Record<Target, string> = {
 
 export const FIELDS: Record<Target, FieldDef[]> = {
   properties: [
+    // Kohde-ID ensin, ettei "Kohteen nimi" -arvaus nappaa sitä.
+    { key: "source_ref", label: "Tunniste (ID)", guesses: ["kohde-id", "kohdeid", "id", "tunniste", "kohdenumero", "ref", "reference"], hint: "Esim. Kohde-ID. Estää tuplat" },
     { key: "title", label: "Nimi", guesses: ["kohde", "kohteen nimi", "nimi", "otsikko", "title", "name", "property"], hint: "Jos tyhjä, käytetään osoitetta" },
     { key: "address", label: "Osoite", guesses: ["osoite", "katuosoite", "address", "street address", "street"] },
     { key: "postal_code", label: "Postinumero", guesses: ["postinumero", "postinro", "postal code", "zip", "zip code", "postcode"] },
@@ -36,7 +38,9 @@ export const FIELDS: Record<Target, FieldDef[]> = {
     { key: "drive_url", label: "Drive-kansio", guesses: ["drive", "google drive", "drive-kansio", "kansio", "folder"] },
     { key: "site_url", label: "Kohdesivu", guesses: ["linkki", "url", "kohdesivu", "link", "website", "sivu"] },
     { key: "description", label: "Kuvaus", guesses: ["kuvaus", "lisätiedot", "description", "notes", "muistiinpanot"] },
-    { key: "source_ref", label: "Tunniste (ID)", guesses: ["id", "tunniste", "kohdenumero", "ref", "reference"], hint: "Estää saman rivin tuomisen kahdesti" },
+    { key: "housing_company", label: "Taloyhtiö", guesses: ["taloyhtiö", "yhtiö", "asunto oy", "housing company"] },
+    { key: "district", label: "Kaupunginosa", guesses: ["kaupunginosa", "district", "neighbourhood"] },
+    { key: "holding_use", label: "Ei myynnissä: käyttötapa", guesses: ["käyttötapa", "ei myynnissä", "käyttö"], hint: "Esim. Vuokrakohde, Autopaikka, Muu. Tyhjä = myyntikohde" },
   ],
   issues: [
     { key: "source_ref", label: "Linear ID", guesses: ["id", "identifier", "tunniste"], hint: "Esim. AKC-12. Estää tuplat" },
@@ -120,6 +124,7 @@ export function parseDate(raw: string): string | null {
 export function mapPropertyStatus(raw: string): string {
   const s = raw.toLowerCase().trim();
   if (!s) return "tuleva";
+  if (/(ei myynnissä|pois myynnistä)/.test(s)) return "arkisto";
   if (/(myynnissä|markkinoin|for sale|active|julkaistu|myytävänä)/.test(s)) return "markkinoinnissa";
   if (/(varattu|reserved|pending|tarjous)/.test(s)) return "varattu";
   if (/(myyty|sold|kauppa tehty)/.test(s)) return "myyty";
@@ -166,6 +171,7 @@ export function splitLabels(raw: string): string[] {
 export interface MappedRow {
   value: Record<string, unknown>; // lähetetään palvelimelle
   skip: string | null;            // syy, miksi rivi ohitetaan
+  dup?: string;                   // kohde on jo CRM:ssä (näytetään esikatselussa, ei lähetetä)
 }
 
 export interface MapOptions {
@@ -178,7 +184,8 @@ export function mapRow(target: Target, mapping: Record<string, number>, cells: s
   const get = (k: string) => (mapping[k] != null && mapping[k] >= 0 ? (cells[mapping[k]] ?? "").trim() : "");
   const v: Record<string, unknown> = {};
   if (target === "properties") {
-    for (const k of ["address", "postal_code", "city", "property_type", "rooms", "drive_url", "site_url", "description", "source_ref"]) {
+    for (const k of ["address", "postal_code", "city", "property_type", "rooms", "drive_url", "site_url", "description", "source_ref",
+      "housing_company", "district", "holding_use"]) {
       const x = get(k);
       if (x) v[k] = x;
     }
@@ -186,7 +193,8 @@ export function mapRow(target: Target, mapping: Record<string, number>, cells: s
     if (size != null) v.size_m2 = size;
     const price = get("price") ? parseNumber(get("price")) : null;
     if (price != null) v.price = Math.round(price);
-    v.status = mapPropertyStatus(get("status"));
+    // Käyttötapa vie kohteen Ei myynnissä -välilehdelle (palvelin asettaa tilaksi arkiston).
+    v.status = v.holding_use ? "arkisto" : mapPropertyStatus(get("status"));
     v.title = get("title") || [v.address, v.city].filter(Boolean).join(", ");
     // Ilman ID-saraketta tunnisteeksi osoite + kaupunki, jotta uudelleentuonti ei luo tuplia.
     if (!v.source_ref && v.address) v.source_ref = `osoite:${String(v.address).toLowerCase()}|${String(v.city ?? "").toLowerCase()}`;
