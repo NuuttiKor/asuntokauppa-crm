@@ -1,4 +1,5 @@
 // Henkilön tiedot: yhteystiedot, liidit, markkinointilupa, muistiinpanot ja sivustokäynnit.
+import { ContactRentals } from "../rentals";
 import { useEffect, useState } from "react";
 import { api } from "../../api";
 import { useStore } from "../../store";
@@ -107,6 +108,7 @@ export function ContactDetail({ id }: { id: number }) {
             <BuyerProfileBox contactId={c.id} />
             <MatchingProperties contactId={c.id} />
             <ContactAlertsBox contactId={c.id} />
+            <ContactRentals contactId={c.id} />
           </>}
           {tab === "kaupat" && <PersonSales contactId={c.id} />}
           {tab === "kaynnit" && <>

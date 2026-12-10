@@ -1,0 +1,74 @@
+/* Vuokrailmoitukset ja vuokralaiset */
+.rl { display: flex; flex-direction: column; gap: 24px; }
+.rl-layout { grid-template-columns: minmax(300px, 440px) minmax(0, 1fr); }
+.rl-side { display: flex; flex-direction: column; gap: 14px; position: sticky; top: 64px; min-width: 0; }
+.rl-start { align-self: flex-start; margin-top: 4px; }
+.rl-box .rl-start { text-decoration: none; }
+.rl-badge { display: inline-block; font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: #eef0f2; color: #475467; }
+.rl-haussa { background: #dff5e8; color: #06402B; }
+.rl-vuokrattu { background: #e4ecff; color: #2349a8; }
+.rl-arkisto { background: #f0f0f0; color: #6b6f76; }
+.rl-base { display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; margin: 4px 0; font-size: 13px; }
+.rl-base dt { color: var(--text-2); }
+.rl-base dd { margin: 0; }
+.rl-row { display: flex; flex-wrap: wrap; gap: 0 12px; align-items: end; }
+.rl-row .prop { flex: 1 1 180px; }
+.rl-row select, .lp-group > select { font: inherit; padding: 6px 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); color: inherit; max-width: 100%; }
+.rl-check { display: flex; align-items: center; gap: 8px; padding: 10px 6px; font-size: 14px; cursor: pointer; }
+.rl-check input { width: 18px; height: 18px; accent-color: var(--accent, #06402b); }
+.rl-status p { margin: 0 0 4px; }
+
+/* Ilmoituksen esikatselu */
+.rl-ad { display: flex; flex-direction: column; gap: 8px; }
+.rl-ad-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.rl-ad-head .section-title { margin: 0; }
+.rl-ad-card { border: 1px solid var(--border); border-radius: var(--radius); background: #fff; color: #1d2433; overflow: hidden; }
+.rl-ad-imgs { position: relative; aspect-ratio: 16 / 9; background: #eef0f2; }
+.rl-ad-imgs img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.rl-ad-count { position: absolute; right: 10px; bottom: 10px; background: rgba(0,0,0,.6); color: #fff; font-size: 12px; padding: 2px 8px; border-radius: 999px; }
+.rl-ad-body { padding: 16px 18px 18px; display: flex; flex-direction: column; gap: 10px; }
+.rl-ad-price { font-size: 22px; font-weight: 700; color: #06402B; }
+.rl-ad-body h4 { margin: 0; font-size: 17px; line-height: 1.35; }
+.rl-ad-text p { margin: 0 0 8px; line-height: 1.55; white-space: pre-line; }
+.rl-ad-facts { margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 0 18px; border-top: 1px solid #e6e8eb; }
+.rl-ad-facts div { display: flex; justify-content: space-between; gap: 10px; padding: 7px 0; border-bottom: 1px solid #eef0f2; font-size: 13px; }
+.rl-ad-facts dt { color: #5b6474; }
+.rl-ad-facts dd { margin: 0; text-align: right; font-weight: 500; }
+
+/* Vuokralaiset */
+.rl-applicants { max-width: 900px; }
+.rl-applicants > p { margin: 0 0 8px; }
+.rl-list { list-style: none; margin: 0 0 8px; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.rl-item { display: flex; gap: 10px; align-items: flex-start; justify-content: space-between; border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); padding: 10px 12px; }
+.rl-item-new { border-left: 3px solid #06402B; }
+.rl-item-main { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.rl-name { border: 0; background: none; padding: 0; font: inherit; font-weight: 600; text-align: left; color: var(--text); cursor: pointer; }
+.rl-name:hover { text-decoration: underline; }
+.rl-contact { display: flex; flex-wrap: wrap; gap: 4px 12px; }
+.rl-contact a { display: inline-flex; align-items: center; gap: 4px; }
+.rl-msg { white-space: pre-line; color: var(--text-2); }
+.rl-notes { white-space: pre-line; background: var(--bg-2); border-radius: 6px; padding: 4px 8px; }
+.rl-item .chip-select { flex: 0 0 auto; }
+.rl-form { display: flex; flex-direction: column; gap: 10px; padding: 4px 16px 16px; overflow-y: auto; }
+.rl-form label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--text-2); }
+.rl-form input, .rl-form select, .rl-form textarea { font: inherit; font-size: 15px; color: var(--text); padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); }
+.rl-form-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.rl-form-actions { display: flex; gap: 8px; align-items: center; position: sticky; bottom: -16px; background: var(--panel); padding: 10px 0; }
+.rl-form p { margin: 0; }
+.rl-page { display: flex; flex-direction: column; gap: 12px; }
+.rl-page > p { margin: 0; }
+.rl-toolbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.rl-toolbar .seg-btn { padding: 0 12px; }
+.rl-group .section-title a { color: inherit; }
+.rl-listings { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 10px; }
+.rl-card { text-decoration: none; color: inherit; }
+
+@media (max-width: 1100px) {
+  .rl-layout { grid-template-columns: minmax(0, 1fr); }
+  .rl-side { position: static; }
+}
+@media (max-width: 600px) {
+  .rl-form-2 { grid-template-columns: 1fr; }
+  .rl-item { flex-direction: column; }
+  .rl-item .chip-select { align-self: stretch; height: 36px; }
+}

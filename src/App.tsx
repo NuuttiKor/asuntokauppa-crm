@@ -29,6 +29,7 @@ import { useCallsCount } from "./leadsStore";
 import { SectionShell } from "./components/SectionShell";
 import { HousingEditor, HousingList } from "./views/housing";
 import { PublishingView } from "./views/housing/Publishing";
+import { RentalListingsView } from "./views/rentals";
 
 const NAV: { to: string; label: string; icon: "home" | "building" | "megaphone" | "chart" | "more"; lead?: LIconName; also?: string[] }[] = [
   { to: "/", label: "Tänään", icon: "home", also: ["/tanaan"] },
@@ -141,16 +142,18 @@ export function App() {
   else if (path === "/tehtavat") content = <IssuesView onNew={openNewIssue} />;
   else if ((m = match("/tehtavat/:id", path))) content = <IssueDetail id={Number(m.id)} />;
   else if ((m = match("/kohteet/taloyhtiot/:id", path))) content = <HousingEditor key={m.id} id={Number(m.id)} />;
-  else if (path === "/kohteet" || path === "/kohteet/taloyhtiot" || path === "/kohteet/julkaisut")
+  else if (path === "/kohteet" || path === "/kohteet/taloyhtiot" || path === "/kohteet/julkaisut" || path === "/kohteet/vuokrailmoitukset")
     content = (
       <SectionShell title="Kohteet" path={path} tabs={[
         { to: "/kohteet", label: "Kohteet" },
         { to: "/kohteet/taloyhtiot", label: "Taloyhtiösivut" },
         { to: "/kohteet/julkaisut", label: "Julkaisut" },
+        { to: "/kohteet/vuokrailmoitukset", label: "Vuokrailmoitukset" },
       ]}>
         {path === "/kohteet" && <PropertiesView onNew={() => setNewProperty(true)} />}
         {path === "/kohteet/taloyhtiot" && <HousingList />}
         {path === "/kohteet/julkaisut" && <PublishingView />}
+        {path === "/kohteet/vuokrailmoitukset" && <RentalListingsView />}
       </SectionShell>
     );
   else if ((m = match("/kohteet/:id", path)) || (m = match("/kohteet/:id/:tab", path))) content = <PropertyDetail key={m.id} id={Number(m.id)} tab={m.tab ?? ""} onNewIssue={openNewIssue} />;
