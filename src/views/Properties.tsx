@@ -1,18 +1,33 @@
-import { useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { useStore } from "../store";
 import { Link } from "../router";
 import { Icon } from "../components/icons";
 import { Avatar, EmptyState, PropertyStatusBadge, fmtEur } from "../components/ui";
 import { PROPERTY_STATUSES, PROPERTY_STATUS_LABELS, type PropertyStatus } from "../../shared/constants";
+import { HOLDING_LABEL } from "../../shared/holdings";
+import { HoldingsList } from "./holdings";
+import { NewPropertyModal } from "../components/NewProperty";
+
+// "Ei myynnissä" -välilehti: omat kohteet, jotka eivät ole myynnissä (vuokrakohteet, autopaikat ym.).
+// Osoite /kohteet#ei-myynnissa avaa sen suoraan.
+const HOLDING_TAB = "ei-myynnissa";
+type Tab = PropertyStatus | "kaikki" | typeof HOLDING_TAB;
 
 export function PropertiesView({ onNew }: { onNew: () => void }) {
   const { properties, users } = useStore();
-  const [status, setStatus] = useState<PropertyStatus | "kaikki">("kaikki");
+  const [status, setStatusState] = useState<Tab>(() => (window.location.hash === `#${HOLDING_TAB}` ? HOLDING_TAB : "kaikki"));
+  const [newHolding, setNewHolding] = useState(false);
+  const setStatus = (t: Tab) => {
+    setStatusState(t);
+    history.replaceState(history.state, "", t === HOLDING_TAB ? `#${HOLDING_TAB}` : window.location.pathname);
+  };
   const [q, setQ] = useState("");
   const [sort, setSort] = useState<"oletus" | "katsotuimmat">("oletus");
   const visible = useMemo(() => {
-    let l = properties;
-    if (status === "kaikki") l = l.filter((p) => p.status !== "arkisto");
+    // Ei myynnissä olevat omat kohteet näkyvät vain omalla välilehdellään.
+    let l = properties.filter((p) => !p.holding_use);
+    if (status === HOLDING_TAB) l = [];
+    else if (status === "kaikki") l = l.filter((p) => p.status !== "arkisto");
     else l = l.filter((p) => p.status === status);
     if (q.trim()) {
       const s = q.toLowerCase();
@@ -21,28 +36,41 @@ export function PropertiesView({ onNew }: { onNew: () => void }) {
     if (sort === "katsotuimmat") l = [...l].sort((a, b) => (b.views_7d ?? 0) - (a.views_7d ?? 0));
     return l;
   }, [properties, status, q, sort]);
-  const count = (s: PropertyStatus) => properties.filter((p) => p.status === s).length;
+  const count = (s: PropertyStatus) => properties.filter((p) => p.status === s && !p.holding_use).length;
+  const holdingCount = properties.filter((p) => p.holding_use).length;
+  // Puhelimella välilehtirivi vierii: valittu välilehti näkyviin (esim. suora linkki Ei myynnissä -osioon).
+  const tabsRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    tabsRef.current?.querySelector(".tab-active")?.scrollIntoView({ block: "nearest", inline: "center" });
+  }, [status]);
 
   return (
     <>
       <header className="page-head">
         <h1>Kohteet</h1>
-        <div className="tabs tabs-scroll">
+        <div className="tabs tabs-scroll" ref={tabsRef}>
           <button className={`tab ${status === "kaikki" ? "tab-active" : ""}`} onClick={() => setStatus("kaikki")}>Kaikki</button>
-          {PROPERTY_STATUSES.map((s) => (
-            <button key={s} className={`tab ${status === s ? "tab-active" : ""}`} onClick={() => setStatus(s)}>
+          {PROPERTY_STATUSES.map((s) => (<Fragment key={s}>
+            {s === "arkisto" && (
+              <button className={`tab ${status === HOLDING_TAB ? "tab-active" : ""}`} onClick={() => setStatus(HOLDING_TAB)}>
+                {HOLDING_LABEL} <span className="muted">{holdingCount}</span>
+              </button>
+            )}
+            <button className={`tab ${status === s ? "tab-active" : ""}`} onClick={() => setStatus(s)}>
               {PROPERTY_STATUS_LABELS[s]} <span className="muted">{count(s)}</span>
             </button>
-          ))}
+          </Fragment>))}
         </div>
-        <select className="chip-select" value={sort} onChange={(e) => setSort(e.target.value as "oletus" | "katsotuimmat")} aria-label="Järjestys">
+        {status !== HOLDING_TAB && <select className="chip-select" value={sort} onChange={(e) => setSort(e.target.value as "oletus" | "katsotuimmat")} aria-label="Järjestys">
           <option value="oletus">Järjestys: uusimmat</option>
           <option value="katsotuimmat">Katsotuimmat 7 pv</option>
-        </select>
+        </select>}
         <input className="search hide-mobile" placeholder="Hae osoitteella…" value={q} onChange={(e) => setQ(e.target.value)} />
-        <button className="btn btn-primary hide-mobile" onClick={onNew}><Icon name="plus" size={14} />Uusi kohde</button>
+        <button className="btn btn-primary hide-mobile" onClick={status === HOLDING_TAB ? () => setNewHolding(true) : onNew}><Icon name="plus" size={14} />Uusi kohde</button>
       </header>
-      {visible.length === 0 ? (
+      {status === HOLDING_TAB ? (
+        <HoldingsList q={q} onNew={() => setNewHolding(true)} />
+      ) : visible.length === 0 ? (
         <EmptyState title="Ei kohteita">Sivuston kohteet tulevat tänne automaattisesti, kun WordPress-lisäosan CRM-silta on päällä. Voit myös lisätä kohteen +-painikkeella.</EmptyState>
       ) : (
         <div className="cards">
@@ -72,6 +100,7 @@ export function PropertiesView({ onNew }: { onNew: () => void }) {
           ))}
         </div>
       )}
+      {newHolding && <NewPropertyModal holding onClose={() => setNewHolding(false)} />}
     </>
   );
 }

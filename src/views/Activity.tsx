@@ -3,7 +3,7 @@ import { api } from "../api";
 import { useStore } from "../store";
 import { Link } from "../router";
 import { Avatar, fmtRelative } from "../components/ui";
-import { useDescribeChange } from "../components/Timeline";
+import { useDescribeChange, visibleChanges } from "../components/Timeline";
 import type { Activity } from "../../shared/constants";
 import { contractHref, describeContractActivity } from "./contracts";
 
@@ -24,7 +24,7 @@ export function ActivityFeed({ limit = 100 }: { limit?: number }) {
     if (a.action === "commented") return "kommentoi";
     if (a.action === "deleted") return a.entity_type === "idea" ? "poisti idean" : "poisti tehtävän";
     if (a.action === "updated" && a.changes)
-      return Object.entries(a.changes).map(([f, [, to]]) => describe(a.entity_type, f, to)).join(", ") + " –";
+      return visibleChanges(a.changes).map(([f, [, to]]) => describe(a.entity_type, f, to)).join(", ") + " –";
     return a.action;
   };
   return (
@@ -37,7 +37,7 @@ export function ActivityFeed({ limit = 100 }: { limit?: number }) {
             {a.action === "deleted" ? (
               <em>{String(a.changes?.title?.[0] ?? "")}</em>
             ) : (
-              <Link to={href(a)} className="feed-link">{a.entity_title ?? `#${a.entity_id}`}</Link>
+              <Link to={a.entity_type === "holding_uses" ? "/kohteet" : href(a)} className="feed-link">{a.entity_title ?? `#${a.entity_id}`}</Link>
             )}
             <div className="muted small">{fmtRelative(a.created_at)}</div>
           </div>

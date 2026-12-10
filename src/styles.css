@@ -137,6 +137,7 @@ select { cursor: pointer; }
 .badge-varattu, .dot-varattu { color: #f2994a; }
 .badge-myyty, .dot-myyty { color: #4cb782; }
 .badge-arkisto, .dot-arkisto { color: #6b6f76; }
+.badge-holding, .dot-holding { color: #8b5cf6; } /* ei myynnissä oleva oma kohde */
 .badge { background: color-mix(in srgb, currentColor 12%, transparent); }
 
 /* Yksityiskohtanäkymä */

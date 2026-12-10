@@ -73,6 +73,8 @@ export interface Property {
   web_published: number;
   crm_fields: string;
   site_synced_at: string | null;
+  holding_use?: string | null; // ei myynnissä oleva oma kohde: käyttötapa (vuokrakohde, autopaikka…), ks. shared/holdings.ts
+  holding_since?: string | null;
   site_missing_at?: string | null; // kohde puuttuu sivuston kohdelistasta (poistettu Linearista tai taulukosta)
   created_at: string;
   updated_at: string;

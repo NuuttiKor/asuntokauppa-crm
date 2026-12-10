@@ -21,6 +21,7 @@ import { adSignals } from "./adSignals/routes";
 import { maybeSignalsSync } from "./adSignals/run";
 import { propertySyncIngest, notifySite, affectsSite, isNative, parseCrmFields } from "./propertySync";
 import { publishRoutes, publishIngest } from "./sitePublish";
+import { holdings, applyHolding, HoldingError } from "./holdings";
 import { SYNC_COLUMNS, crmSiteRef } from "../shared/propertySync";
 import {
   ISSUE_STATUSES,
@@ -289,6 +290,7 @@ const PROPERTY_FIELDS = [
   "status", "owner_id", "drive_url", "site_url", "site_ref", "description",
   "district", "room_count", "sale_price", "company_loan", "maintenance_fee", "financing_fee", "rent",
   "floor", "housing_company", "plot", "image_url", "web_published", "sales_text", "plot_rent", "publish_at",
+  "holding_use",
 ] as const;
 
 const PROPERTY_SELECT = `
@@ -322,6 +324,15 @@ function validateProperty(patch: Record<string, unknown>) {
   }
 }
 
+async function holdingRules(c: C, before: Record<string, unknown> | null, patch: Record<string, unknown>) {
+  try {
+    return await applyHolding(c.env.DB, before, patch);
+  } catch (e) {
+    if (e instanceof HoldingError) throw new HttpError(400, e.message);
+    throw e;
+  }
+}
+
 app.get("/properties", async (c) => {
   const { results } = await c.env.DB.prepare(`${PROPERTY_SELECT} ORDER BY p.updated_at DESC`).all();
   return c.json(results);
@@ -332,6 +343,9 @@ app.post("/properties", async (c) => {
   const data = pick(body, PROPERTY_FIELDS);
   validateProperty(data);
   if (!data.title) throw new HttpError(400, "Kohteen nimi puuttuu");
+  // Ei myynnissä oleva oma kohde (vuokrakohde, autopaikka ym.), ks. worker/holdings.ts
+  const holdingText = await holdingRules(c, null, data);
+  if (data.holding_use) data.web_published = 0;
   const cols = Object.keys(data);
   const row = await c.env.DB.prepare(
     `INSERT INTO properties (${[...cols, "created_by", "source"].join(", ")})
@@ -339,7 +353,7 @@ app.post("/properties", async (c) => {
   )
     .bind(...cols.map((k) => data[k]), c.get("user").id, "crm")
     .first<{ id: number }>();
-  await logActivity(c, "property", row!.id, "created");
+  await logActivity(c, "property", row!.id, "created", holdingText ? { kuvaus: [null, holdingText], holding: [null, data.holding_use] } : null);
   if (data.web_published && !data.site_ref) {
     await c.env.DB.prepare("UPDATE properties SET site_ref = ? WHERE id = ?").bind(crmSiteRef(row!.id), row!.id).run();
   }
@@ -360,6 +374,7 @@ app.patch("/properties/:id", async (c) => {
   validateProperty(patch);
   const before = await c.env.DB.prepare("SELECT * FROM properties WHERE id = ?").bind(id).first<Record<string, unknown>>();
   if (!before) throw new HttpError(404, "Kohdetta ei löytynyt");
+  const holdingText = await holdingRules(c, before, patch);
   const changes = diff(before, patch);
   // Sivustolta tuodun kohteen kenttä, jota muokataan CRM:ssä, siirtyy CRM:n hallintaan:
   // seuraava synkka ei enää kirjoita sen yli, ja sivusto näyttää CRM:n arvon.
@@ -377,7 +392,17 @@ app.patch("/properties/:id", async (c) => {
   if (patch.web_published === 1 && !before.site_ref && !patch.site_ref) patch.site_ref = crmSiteRef(id);
   if (Object.keys(changes).length || patch.crm_fields !== undefined) {
     await updateRow(c, "properties", id, patch);
-    if (Object.keys(changes).length) await logActivity(c, "property", id, "updated", changes);
+    if (Object.keys(changes).length) {
+      // Käyttötavan muutos kirjataan luettavana lauseena; holding_use/holding_since jäävät pois lokista.
+      const logged = { ...changes };
+      delete logged.holding_use;
+      delete logged.holding_since;
+      if (holdingText) {
+        logged.kuvaus = [null, holdingText];
+        logged.holding = [before.holding_use ?? null, patch.holding_use ?? null]; // käyttöliittymä piilottaa tällöin tilarivin
+      }
+      await logActivity(c, "property", id, "updated", logged);
+    }
     const published = before.web_published || patch.web_published;
     if (published && affectsSite(Object.keys(changes))) notifySite(c, "kohdetta muokattu");
   }
@@ -531,6 +556,7 @@ app.get("/activity", async (c) => {
   const limit = Math.min(200, Number(c.req.query("limit") ?? 50));
   const base = `SELECT a.*,
       CASE a.entity_type
+        WHEN 'holding_uses' THEN 'Kohteet › Ei myynnissä'
         WHEN 'issue' THEN (SELECT title FROM issues WHERE id = a.entity_id)
         WHEN 'property' THEN (SELECT title FROM properties WHERE id = a.entity_id)
         WHEN 'user' THEN (SELECT name FROM users WHERE id = a.entity_id)
@@ -605,6 +631,8 @@ app.route("/mdata", mdata);
 app.route("/digests", digests);
 // Kohteen kannattavuus, myyntiaika ja kysyntä, ks. worker/profit.ts
 app.route("/profit", profit);
+// Omat kohteet, jotka eivät ole myynnissä: käyttötapojen lista, ks. worker/holdings.ts
+app.route("/holdings", holdings);
 // Konversiot ja yleisöt Google Adsiin ja Metaan, ks. worker/adSignals/routes.ts
 app.route("/ad-signals", adSignals);
 

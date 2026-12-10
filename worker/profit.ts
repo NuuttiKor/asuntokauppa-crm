@@ -91,7 +91,8 @@ interface Computed {
 }
 
 async function compute(db: D1Database, settings: ProfitSettings, money: boolean, onlyId?: number): Promise<Computed> {
-  const where = onlyId ? "WHERE id = ?" : "";
+  // Ei myynnissä olevat omat kohteet (vuokrakohteet, autopaikat ym.) eivät kuulu myynnin kannattavuuteen.
+  const where = onlyId ? "WHERE id = ?" : "WHERE holding_use IS NULL";
   const pWhere = onlyId ? "WHERE property_id = ?" : "";
   const b = onlyId ? [onlyId] : [];
   const [props, fin, costs, spend, hist, listed, deals, siteEvents] = await Promise.all([

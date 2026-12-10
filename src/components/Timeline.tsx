@@ -24,6 +24,12 @@ const FIELD_LABELS: Record<string, string> = {
   housing_company: "taloyhtiön", plot: "tontin", image_url: "kansikuvan",
 };
 
+// Ei myynnissä -siirron rivillä on valmis lause (kuvaus); tilan muutos Arkistoon on tekninen, joten se jätetään pois.
+export function visibleChanges(changes: Record<string, [unknown, unknown]>) {
+  const holding = "holding" in changes;
+  return Object.entries(changes).filter(([f, [, to]]) => f !== "holding" && !(holding && f === "status" && to === "arkisto"));
+}
+
 export function useDescribeChange() {
   const { userName, properties } = useStore();
   return (entityType: string, field: string, to: unknown): string => {
@@ -117,7 +123,7 @@ export function Timeline({ entityType, entityId, refreshKey }: { entityType: "is
                   : entityType === "issue" ? "toi tehtävän" : "toi kohteen")}
                 {it.a.action === "marketing" && String(it.a.changes?.kuvaus?.[1] ?? "päivitti markkinointia")}
                 {it.a.action === "updated" && it.a.changes &&
-                  Object.entries(it.a.changes).map(([f, [, to]]) => describe(entityType, f, to)).join(", ")}
+                  visibleChanges(it.a.changes).map(([f, [, to]]) => describe(entityType, f, to)).join(", ")}
               </span>
               <span className="muted">· {fmtRelative(it.a.created_at)}</span>
             </li>
