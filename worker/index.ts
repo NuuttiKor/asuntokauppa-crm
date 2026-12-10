@@ -556,6 +556,7 @@ app.get("/activity", async (c) => {
   const limit = Math.min(200, Number(c.req.query("limit") ?? 50));
   const base = `SELECT a.*,
       CASE a.entity_type
+        WHEN 'holding_uses' THEN 'Kohteet › Ei myynnissä'
         WHEN 'issue' THEN (SELECT title FROM issues WHERE id = a.entity_id)
         WHEN 'property' THEN (SELECT title FROM properties WHERE id = a.entity_id)
         WHEN 'user' THEN (SELECT name FROM users WHERE id = a.entity_id)
@@ -567,7 +568,6 @@ app.get("/activity", async (c) => {
         WHEN 'contract_template' THEN (SELECT name FROM contract_templates WHERE id = a.entity_id)
         WHEN 'idea' THEN (SELECT title FROM ideas WHERE id = a.entity_id)
         WHEN 'idea_group' THEN (SELECT title FROM idea_groups WHERE id = a.entity_id)
-        WHEN 'holding_uses' THEN 'Kohteet › Ei myynnissä'
       END AS entity_title
     FROM activity_log a`;
   const stmt = type && id
