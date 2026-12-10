@@ -19,14 +19,20 @@ export function NewPropertyModal({ onClose, holding = false }: { onClose: () => 
   const [saving, setSaving] = useState(false);
   const set = (k: Exclude<keyof typeof f, "web_published">) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
 
+  // Nimeksi tulee osoite, jos nimeä ei kirjoiteta (kuten sivustolta tulevilla kohteilla).
+  const autoTitle = [f.address.trim(), f.city.trim()].filter(Boolean).join(", ");
+  const title = f.title.trim() || autoTitle;
+
   const submit = async (e: FormEvent) => {
     e.preventDefault();
+    if (!title) return;
     setSaving(true);
     try {
       const { holding_use, ...rest } = f;
       const isHolding = f.status === HOLDING_OPTION;
       const p = await api.post<Property>("/properties", {
         ...rest,
+        title,
         status: isHolding ? "arkisto" : f.status,
         holding_use: isHolding ? holding_use || uses[0]?.key : null,
         size_m2: f.size_m2 ? Number(f.size_m2.replace(",", ".")) : null,
@@ -47,7 +53,10 @@ export function NewPropertyModal({ onClose, holding = false }: { onClose: () => 
   return (
     <Modal title={holding ? "Uusi kohde, ei myynnissä" : "Uusi kohde"} onClose={onClose}>
       <form onSubmit={submit} className="form">
-        <input className="input-title" autoFocus placeholder="Kohteen nimi, esim. Kaksio Kalliossa" value={f.title} onChange={set("title")} />
+        <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 12, color: "var(--muted)" }}>Kohteen nimi
+          <input autoFocus placeholder={autoTitle || "Esim. Kaksio Kalliossa"} value={f.title} onChange={set("title")} />
+        </label>
+        <p className="muted small" style={{ margin: "-6px 0 0" }}>{autoTitle ? `Jos jätät tyhjäksi, nimeksi tulee osoite: ${autoTitle}` : "Voit jättää tyhjäksi, jos annat osoitteen: nimeksi tulee silloin osoite."}</p>
         <div className="grid-2">
           <label>Osoite<input value={f.address} onChange={set("address")} /></label>
           <label>Postinumero<input inputMode="numeric" value={f.postal_code} onChange={set("postal_code")} /></label>
@@ -81,8 +90,8 @@ export function NewPropertyModal({ onClose, holding = false }: { onClose: () => 
         {f.status === HOLDING_OPTION ? <p className="muted small">Kohde ei näy myynnin luvuissa, raporteissa eikä sivustolla. Voit siirtää sen myyntiin myöhemmin kohteen sivulta.</p> :
         <p className="muted small">Luonnin jälkeen pääset täyttämään myyntisivun kaikki tiedot ja näet esikatselun siitä, miltä sivu näyttää asuntokauppa.comissa. Kohde julkaistaan vasta, kun valitset sen.</p>}
         <div className="modal-foot">
-          <span />
-          <button className="btn btn-primary" disabled={!f.title.trim() || saving}>Luo kohde</button>
+          {title ? <span /> : <span className="muted small">Anna kohteen nimi tai osoite, niin voit luoda kohteen.</span>}
+          <button className="btn btn-primary" disabled={!title || saving}>Luo kohde</button>
         </div>
       </form>
     </Modal>
