@@ -17,6 +17,7 @@ import type { PropertyStatus } from "../shared/constants";
 import { ingestHistory } from "./siteHistory";
 import { previewData } from "./propertyPreview";
 import { feedMedia } from "./propertyFiles";
+import { sameApartment } from "../shared/propertyImport";
 
 type Env = { DB: D1Database; INGEST_TOKEN?: string; WP_SITE_URL?: string };
 type C = Context<{ Bindings: Env }>;
@@ -70,6 +71,10 @@ propertySyncIngest.post("/sync", async (c) => {
   const base = body.site_url && /^https:\/\//.test(body.site_url) ? body.site_url : c.env.WP_SITE_URL;
   const { results } = await c.env.DB.prepare("SELECT * FROM properties WHERE site_ref IS NOT NULL").all<Row>();
   const byRef = new Map(results.map((r) => [String(r.site_ref), r]));
+  // CRM:ssä luodut tai taulukosta tuodut kohteet, joita ei vielä ole kytketty sivustoon: sama asunto sivustolla
+  // kytketään niihin eikä luoda toista kohdetta.
+  const { results: unlinked } = await c.env.DB.prepare("SELECT * FROM properties WHERE site_ref IS NULL").all<Row>();
+  const adopted = new Set<number>();
   const stmts: D1PreparedStatement[] = [];
   let created = 0, updated = 0, unchanged = 0, skipped = 0, returned = 0;
   const ts = now();
@@ -93,6 +98,30 @@ propertySyncIngest.post("/sync", async (c) => {
 
     const data = mapListing(l);
     if (!existing) {
+      // Ei myynnissä -kohdetta ei kytketä: se piilottaisi sivustolla näkyvän kohteen.
+      const matches = unlinked.filter((p) => !adopted.has(p.id) && !p.holding_use && sameApartment({ address: p.address, city: p.city }, { address: data.address, city: data.city }));
+      if (matches.length === 1) {
+        // Kytketään: CRM:n omat tiedot (myös tila) pysyvät, sivusto täyttää vain tyhjät kentät.
+        const p = matches[0];
+        adopted.add(p.id);
+        const source = l.source === "linear" ? "linear" : "sheets";
+        const fill = Object.fromEntries(Object.entries(data).filter(([k, v]) => k !== "status" && v !== null && (p[k] ?? null) === null));
+        const patch: Record<string, unknown> = { ...fill, site_ref: ref, site_url: siteUrl, source, source_ref: l.id ? String(l.id).slice(0, 100) : null, web_published: 1, site_synced_at: ts, updated_at: ts };
+        // CRM:n myyntitila (markkinoinnissa, varattu, myyty) on fakta ja lukitaan; tuleva tai arkisto saa sivuston tilan,
+        // koska kohde on nyt sivustolla eikä sitä saa piilottaa.
+        const locked = new Set(parseCrmFields(p.crm_fields));
+        const crmSale = p.status === "markkinoinnissa" || p.status === "varattu" || p.status === "myyty";
+        if (crmSale && p.status !== data.status) locked.add("status");
+        if (!crmSale) patch.status = data.status;
+        patch.crm_fields = JSON.stringify([...locked]);
+        const keys = Object.keys(patch);
+        stmts.push(c.env.DB.prepare(`UPDATE properties SET ${keys.map((k) => `${k} = ?`).join(", ")} WHERE id = ?`).bind(...keys.map((k) => patch[k]), p.id));
+        stmts.push(c.env.DB.prepare(
+          "INSERT INTO activity_log (user_id, entity_type, entity_id, action, changes) VALUES (NULL, 'property', ?, 'updated', ?)",
+        ).bind(p.id, JSON.stringify({ kuvaus: [null, "Kytketty sivuston kohteeseen (sama osoite)"] })));
+        updated++;
+        continue;
+      }
       const source = l.source === "linear" ? "linear" : "sheets";
       const title = [data.address, data.city].filter(Boolean).join(", ") || ref;
       const cols = [...Object.keys(data), "title", "site_ref", "site_url", "source", "source_ref", "web_published", "site_synced_at"];

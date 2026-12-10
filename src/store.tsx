@@ -13,6 +13,7 @@ interface Store {
   upsertIssue: (i: Issue) => void;
   removeIssue: (id: number) => void;
   upsertProperty: (p: Property) => void;
+  removeProperty: (id: number) => void;
   upsertUser: (u: User) => void;
   userName: (id: number | null | undefined) => string;
   toast: (msg: string) => void;
@@ -75,6 +76,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     upsertIssue: (i) => setIssues((l) => upsert(l, i)),
     removeIssue: (id) => setIssues((l) => l.filter((x) => x.id !== id)),
     upsertProperty: (p) => setProperties((l) => upsert(l, p)),
+    removeProperty: (id) => setProperties((l) => l.filter((x) => x.id !== id)),
     upsertUser: (u) => {
       setUsers((l) => upsert(l, u));
       setMe((m) => (m && m.id === u.id ? u : m));

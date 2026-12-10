@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { parseCsv, detectDelimiter } from "../src/views/integrations/csv.ts";
 import { guessMapping, mapRow, parseNumber, parseDate, mapIssueStatus, mapPriority, FIELDS } from "../src/views/integrations/mapping.ts";
-import { addressKey, addressOnlyKey, resolveHoldingUse } from "../shared/propertyImport.ts";
+import { addressKey, addressOnlyKey, resolveHoldingUse, sameApartment } from "../shared/propertyImport.ts";
 import { DEFAULT_HOLDING_USES } from "../shared/holdings.ts";
 
 let passed = 0;
@@ -128,6 +128,19 @@ test("osoitteen vertailuavain", () => {
   assert.notEqual(addressKey("Kukintie 2 A 1", "Vantaa"), addressKey("Kukintie 2 A 6", "Vantaa"));
   assert.equal(addressOnlyKey("Itäkatu 2 B 18"), "itäkatu2b18");
   assert.equal(addressKey("", "Lahti"), null);
+});
+
+test("sama asunto eri kirjoitusasulla", () => {
+  const same = (a: string, b: string, ca = "Jyväskylä", cb = "Jyväskylä") => sameApartment({ address: a, city: ca }, { address: b, city: cb });
+  assert.ok(same("Kalevankatu 8 as 38", "Kalevankatu 8 A 38"));
+  assert.ok(same("Kalevankatu 8 as. 66", "Kalevankatu 8 66"));
+  assert.ok(same("Kaakkoisväylä 4 A 20", "Kaakkoisväylä 4 a20"));
+  assert.ok(!same("Kalevankatu 8 as 66", "Kalevankatu 8"));
+  assert.ok(!same("Kalevankatu 8", "Kalevankatu 8"));
+  assert.ok(!same("Kalevankatu 8 A 38", "Kalevankatu 8 B 38"));
+  assert.ok(!same("Itäkatu 2 B 18", "Itäkatu 2 B 12"));
+  assert.ok(!same("Kalevankatu 8 A 38", "Kalevankatu 8 A 38", "Jyväskylä", "Lahti"));
+  assert.ok(same("Tavintie 3 E 46", "Tavintie 3 E 46", "Jyväskylä", ""));
 });
 
 test("jokaisella kohteella on kentät", () => {
