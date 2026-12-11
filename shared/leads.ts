@@ -14,7 +14,7 @@ export const LEAD_STAGE_LABELS: Record<LeadStage, string> = {
 export const LEAD_SOURCES = ["lomake", "puhelu", "sahkoposti", "chatgpt", "meta", "google", "suositus", "manuaalinen"] as const;
 export type LeadSource = (typeof LEAD_SOURCES)[number];
 export const LEAD_SOURCE_LABELS: Record<LeadSource, string> = {
-  lomake: "Yhteydenottolomake",
+  lomake: "Sivuston lomake",
   puhelu: "Puhelu",
   sahkoposti: "Sähköposti",
   chatgpt: "ChatGPT",
@@ -208,6 +208,7 @@ export interface IngestEvent {
   visitor_id: string;            // 8–64 merkkiä [A-Za-z0-9_-]
   session_id?: string;
   type: "pageview" | "property_view" | "phone_click" | "email_click" | "form_submit" | "identify";
+  // CRM kirjaa itse lisäksi "interest_form" (asiakirjan lataus, laskuri, uutiskirje ym.), kun /lead saa kiinnostuslomakkeen.
   url?: string;
   site_ref?: string;             // kohteen tunniste sivustolla (properties.site_ref)
   site_url?: string;             // tai kohdesivun osoite (properties.site_url)
