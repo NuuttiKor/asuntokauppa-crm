@@ -23,7 +23,7 @@ import { maybeSignalsSync } from "./adSignals/run";
 import { propertySyncIngest, notifySite, affectsSite, isNative, parseCrmFields } from "./propertySync";
 import { publishRoutes, publishIngest } from "./sitePublish";
 import { holdings, applyHolding, HoldingError, getHoldingUses } from "./holdings";
-import { addressKey, addressOnlyKey, resolveHoldingUse } from "../shared/propertyImport";
+import { addressKey, addressOnlyKey, resolveHoldingUse, sameApartment } from "../shared/propertyImport";
 import { holdingLabel } from "../shared/holdings";
 import { SYNC_COLUMNS, crmSiteRef } from "../shared/propertySync";
 import {
@@ -366,6 +366,27 @@ app.post("/properties", async (c) => {
   return c.json(await c.env.DB.prepare(`${PROPERTY_SELECT} WHERE p.id = ?`).bind(row!.id).first(), 201);
 });
 
+// Kohteen poisto (vain ylläpitäjä): tarkoitettu virheellisesti luotujen tai tuotujen kohteiden siivoukseen.
+// Sivustolta tulevaa kohdetta ei voi poistaa (synkka toisi sen takaisin), eikä kohdetta, johon on kirjattu
+// liidejä, näyttöjä, tarjouksia, kauppoja, tehtäviä tai kuluja: ne siirretään Arkistoon.
+app.delete("/properties/:id", async (c) => {
+  if (!c.get("user").is_admin) throw new HttpError(403, "Vain ylläpitäjä voi poistaa kohteen");
+  const id = Number(c.req.param("id"));
+  const p = await c.env.DB.prepare("SELECT id, title, site_ref FROM properties WHERE id = ?").bind(id).first<{ id: number; title: string; site_ref: string | null }>();
+  if (!p) throw new HttpError(404, "Kohdetta ei löytynyt");
+  if (p.site_ref && !p.site_ref.startsWith("sheets_crm-")) throw new HttpError(409, "Sivustolta tulevaa kohdetta ei voi poistaa CRM:ssä. Siirrä se Arkistoon tai poista se Linearista tai taulukosta.");
+  const used = await c.env.DB.prepare(
+    `SELECT (SELECT COUNT(*) FROM leads WHERE property_id = ?1) + (SELECT COUNT(*) FROM showings WHERE property_id = ?1)
+      + (SELECT COUNT(*) FROM offers WHERE property_id = ?1) + (SELECT COUNT(*) FROM deals WHERE property_id = ?1)
+      + (SELECT COUNT(*) FROM issues WHERE property_id = ?1) + (SELECT COUNT(*) FROM property_costs WHERE property_id = ?1) AS n`,
+  ).bind(id).first<{ n: number }>();
+  if (used && used.n > 0) throw new HttpError(409, "Kohteeseen on kirjattu liidejä, näyttöjä, kauppoja, tehtäviä tai kuluja, joten sitä ei poisteta. Siirrä se Arkistoon.");
+  await c.env.DB.prepare("DELETE FROM properties WHERE id = ?").bind(id).run();
+  await logActivity(c, "property", id, "deleted", { title: [p.title, null] });
+  if (p.site_ref) notifySite(c, "kohde poistettu");
+  return c.json({ ok: true });
+});
+
 app.get("/properties/:id", async (c) => {
   const row = await c.env.DB.prepare(`${PROPERTY_SELECT} WHERE p.id = ?`).bind(Number(c.req.param("id"))).first();
   if (!row) throw new HttpError(404, "Kohdetta ei löytynyt");
@@ -617,10 +638,13 @@ app.post("/import/properties", async (c) => {
     const aKey = addressKey(data.address, data.city);
     const dup = (sourceRef && refs.has(sourceRef.toLowerCase()))
       || (aKey && addrs.has(aKey))
-      || (!data.city && data.address && addrOnly.has(addressOnlyKey(data.address)!));
+      || (!data.city && data.address && addrOnly.has(addressOnlyKey(data.address)!))
+      // sama asunto eri kirjoitusasulla ("Kalevankatu 8 as 38" = "Kalevankatu 8 A 38")
+      || (data.address && existing.some((p) => sameApartment(p, { address: data.address, city: data.city })));
     if (dup) { duplicates++; continue; }
     if (sourceRef) refs.add(sourceRef.toLowerCase());
     if (aKey) { addrs.add(aKey); addrOnly.add(addressOnlyKey(data.address)!); }
+    if (data.address) existing.push({ source: body.source, source_ref: sourceRef, address: String(data.address), city: (data.city as string) ?? null });
     data.web_published = 0;
     if (holding) {
       data.holding_use = holding;

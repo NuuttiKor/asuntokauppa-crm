@@ -6,7 +6,7 @@ import { ISSUE_STATUS_LABELS, PRIORITY_LABELS, PROPERTY_STATUS_LABELS, type Issu
 import { CONTACT_KINDS, CONTACT_KIND_LABELS, type ContactKind } from "../../../shared/leads";
 import { parseCsv, readCsvFile } from "./csv";
 import { FIELDS, TARGET_LABELS, TARGET_SOURCE, guessMapping, mapRow, type Target } from "./mapping";
-import { addressKey, addressOnlyKey, resolveHoldingUse } from "../../../shared/propertyImport";
+import { addressKey, addressOnlyKey, resolveHoldingUse, sameApartment } from "../../../shared/propertyImport";
 import { HOLDING_LABEL } from "../../../shared/holdings";
 import { useHoldingUses } from "../holdings";
 
@@ -70,9 +70,11 @@ export function ImportPage() {
       if (v.source_ref && known.refs.has(String(v.source_ref).toLowerCase())) return { ...m, dup: "Jo CRM:ssä (sama tunniste)" };
       const k = addressKey(v.address, v.city);
       const hit = (k && known.addrs.get(k)) || (!v.city && v.address ? known.addrs.get(addressOnlyKey(v.address)!) : undefined);
-      return hit ? { ...m, dup: `Jo CRM:ssä: ${hit}` } : m;
+      if (hit) return { ...m, dup: `Jo CRM:ssä: ${hit}` };
+      const near = v.address ? properties.find((p) => sameApartment(p, { address: v.address, city: v.city })) : undefined;
+      return near ? { ...m, dup: `Jo CRM:ssä: ${near.title} (${near.address})` } : m;
     });
-  }, [mappedRaw, target, holdingUses, known]);
+  }, [mappedRaw, target, holdingUses, known, properties]);
   const importable = mapped.filter((m) => !m.skip && !m.dup);
 
   if (!me?.is_admin) {

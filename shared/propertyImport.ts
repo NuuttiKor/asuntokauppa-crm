@@ -27,3 +27,30 @@ export function resolveHoldingUse(raw: unknown, uses: { key: string; label: stri
   if (/^muu|toimisto|kerhotila|varasto|oma käyt/.test(s)) return has("muu");
   return undefined; // tuntematon -> rivi ohitetaan virheenä
 }
+
+export interface ParsedAddress { street: string; num: string; stair: string | null; apt: string | null }
+
+/**
+ * Osoitteen osat vertailua varten: "Kalevankatu 8 as 38" ja "Kalevankatu 8 A 38" ovat sama asunto,
+ * kun porraskirjain puuttuu toisesta. Palauttaa null, jos osoite ei ole muotoa katu + numero (+ rappu) (+ asunto).
+ */
+export function parseAddress(address: unknown): ParsedAddress | null {
+  const s = String(address ?? "").toLowerCase().replace(/[.,]/g, " ")
+    .replace(/\bas(unto)?\s*(?=\d)/g, " ").replace(/\s+/g, " ").trim();
+  const m = s.match(/^(.+?)\s+(\d+[a-zåäö]?)(?:\s+([a-zåäö]))?(?:\s*(\d+))?$/u);
+  if (!m) return null;
+  return { street: m[1].replace(/[^\p{L}\p{N}]+/gu, ""), num: m[2], stair: m[3] ?? null, apt: m[4] ?? null };
+}
+
+/** Sama asunto: katu, talon numero ja asunnon numero täsmäävät; rappu saa puuttua toisesta. Kaupunki, jos molemmilla on. */
+export function sameApartment(a: { address: unknown; city?: unknown }, b: { address: unknown; city?: unknown }): boolean {
+  const ca = String(a.city ?? "").trim().toLowerCase();
+  const cb = String(b.city ?? "").trim().toLowerCase();
+  if (ca && cb && ca !== cb) return false;
+  const pa = parseAddress(a.address);
+  const pb = parseAddress(b.address);
+  if (!pa || !pb) return false;
+  if (pa.street !== pb.street || pa.num !== pb.num || pa.apt !== pb.apt) return false;
+  if (!pa.apt && !pa.stair && !pb.stair) return false; // pelkkä talo: ei tiedetä, mikä asunto
+  return !pa.stair || !pb.stair || pa.stair === pb.stair;
+}

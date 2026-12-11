@@ -135,7 +135,7 @@ const TABS = [
 ] as const;
 
 export function PropertyDetail({ id, tab = "", onNewIssue }: { id: number; tab?: string; onNewIssue: (d: Partial<Issue>) => void }) {
-  const { properties, issues, users, upsertProperty, toast } = useStore();
+  const { properties, issues, users, upsertProperty, removeProperty, toast, me } = useStore();
   const { navigate } = useRouter();
   const { uses, label: holdingName } = useHoldingUses();
   const p = properties.find((x) => x.id === id);
@@ -152,6 +152,19 @@ export function PropertyDetail({ id, tab = "", onNewIssue }: { id: number; tab?:
     }
   };
   const related = issues.filter((i) => i.property_id === p.id);
+  // Poisto vain ylläpitäjälle ja vain kohteelle, joka ei tule sivustolta (virheellisesti luodut tai tuodut).
+  const canDelete = !!me?.is_admin && !(p.site_ref && !p.site_ref.startsWith("sheets_crm-"));
+  const remove = async () => {
+    if (!window.confirm(`Poistetaanko kohde "${p.title}" pysyvästi? Tätä ei voi perua.`)) return;
+    try {
+      await api.del(`/properties/${p.id}`);
+      removeProperty(p.id);
+      toast("Kohde poistettu");
+      navigate("/kohteet");
+    } catch (e) {
+      toast((e as Error).message);
+    }
+  };
   const cur = TABS.some((t) => t.key === tab) ? tab : "";
   const locked = p.site_ref && !p.site_ref.startsWith("sheets_crm-") ? parseLocked(p) : [];
 
@@ -165,6 +178,7 @@ export function PropertyDetail({ id, tab = "", onNewIssue }: { id: number; tab?:
         <span className="spacer" />
         <button className="btn btn-primary" onClick={() => window.dispatchEvent(new Event("kirjaa:avaa"))}><Icon name="plus" size={14} />Kirjaa</button>
         {p.drive_url && <a className="btn" href={p.drive_url} target="_blank" rel="noreferrer"><Icon name="folder" size={14} />Kuvat ja dokumentit</a>}
+        {canDelete && <button className="btn" onClick={remove}>Poista kohde</button>}
       </header>
       <div className={`detail-body ${cur ? "pd-subtab" : ""} ${cur === "myyntisivu" || cur === "vuokraus" ? "pd-wide" : ""}`}>
         <div className="detail-titlebox">
