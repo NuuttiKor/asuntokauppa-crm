@@ -4,11 +4,12 @@
 // Syötteenä henkilön kaikkien kävijätunnisteiden tapahtumat. Vanhemmat kuin 30 päivää ohitetaan,
 // ja jokaisen tapahtuman paino puoliintuu viikossa (aikavaimennus).
 
-import type { LeadScore, Warmth } from "../shared/leads";
+import { formLabel, type LeadScore, type Warmth } from "../shared/leads";
 
 export interface ScoreEvent {
-  type: string;                 // pageview, property_view, phone_click, email_click, form_submit
+  type: string;                 // pageview, property_view, phone_click, email_click, form_submit, interest_form
   property_id: number | null;
+  form?: string | null;         // interest_form: sivuston lomake (esim. lataus_vuokrasopimuspohja)
   session_id: string | null;
   created_at: string;           // ISO-aika
 }
@@ -106,7 +107,7 @@ export function computeLeadScore(events: ScoreEvent[], opts: ScoreOptions = {}):
     const sessions = new Set(evs.filter((e) => e.t >= weekAgo).map((e) => e.session_id ?? `d${new Date(e.t).toISOString().slice(0, 10)}`)).size;
     if (sessions >= 2) add(Math.min(10, 3 * (sessions - 1)), `${sessions} käyntiä viimeisen viikon aikana`);
 
-    // 6–8. Yhteydenottoaikeet: puhelin, sähköposti, lomake (ensimmäinen painaa eniten)
+    // 6–8. Yhteydenottoaikeet: puhelin, sähköposti, yhteydenottolomake (ensimmäinen painaa eniten)
     const intent = (type: string, first: number, more: number, cap: number, label: (n: number) => string) => {
       const list = evs.filter((e) => e.type === type).sort((a, b) => b.t - a.t);
       if (!list.length) return;
@@ -116,6 +117,24 @@ export function computeLeadScore(events: ScoreEvent[], opts: ScoreOptions = {}):
     intent("phone_click", 15, 5, 20, (n) => `Klikannut puhelinnumeroa ${kertaa(n)}`);
     intent("email_click", 8, 4, 12, (n) => `Klikannut sähköpostiosoitetta ${kertaa(n)}`);
     intent("form_submit", 20, 5, 25, (n) => (n === 1 ? "Jättänyt yhteydenottopyynnön" : `Jättänyt ${n} yhteydenottopyyntöä`));
+
+    // 8b. Kiinnostuksen merkit (asiakirjan lataus, laskuri, uutiskirjeen tilaus ym.): eivät ole yhteydenottoja,
+    // joten ne painavat vähemmän. Perusteluna se, mitä henkilö teki, esim. "Latasi vuokrasopimuspohjan".
+    const interest = evs.filter((e) => e.type === "interest_form").sort((a, b) => b.t - a.t);
+    if (interest.length) {
+      const byForm = new Map<string, typeof interest>();
+      for (const e of interest) {
+        const k = e.form ?? "";
+        byForm.set(k, [...(byForm.get(k) ?? []), e]);
+      }
+      let left = 12; // kaikki kiinnostuksen merkit yhteensä enintään 12 pistettä
+      for (const [form, list] of byForm) {
+        const pts = Math.min(left, 6 * decay(list[0].t) + 2 * list.slice(1).reduce((s, e) => s + decay(e.t), 0));
+        left -= pts;
+        const label = formLabel(form) ?? "Kiinnostuksen merkki sivustolla";
+        add(pts, list.length > 1 ? `${label} (${list.length} kertaa)` : label);
+      }
+    }
 
     // 9. Viimeisimmän käynnin tuoreus
     const last = Math.max(...evs.map((e) => e.t));

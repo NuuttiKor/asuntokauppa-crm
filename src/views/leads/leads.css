@@ -113,6 +113,8 @@
 .vt-ev svg { color: var(--muted); flex-shrink: 0; }
 .vt-strong { color: var(--text); font-weight: 600; }
 .vt-strong svg { color: #e5484d; }
+.vt-interest { color: var(--text); }
+.vt-interest svg { color: #3e63dd; }
 .vt-prop { color: var(--link); font-weight: 600; }
 .vt-url { font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 320px; }
 .vt-empty { padding: 10px 12px; border: 1px dashed var(--border); border-radius: var(--radius); line-height: 1.5; }
