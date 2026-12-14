@@ -1,4 +1,4 @@
-// Tänään: kaikki tehtävä työ yhdessä paikassa. Työlista kokoaa puhelut, uudet yhteydenotot, sovitut
+// Tänään: kaikki tehtävä työ yhdessä paikassa. Kärjessä Päivän parhaat soitot (src/views/smart). Työlista kokoaa puhelut, uudet yhteydenotot, sovitut
 // yhteydenotot, näytöt, muistutukset, soittolistat ja tehtävät kiireellisimmät ensin. Välilehdillä
 // ovat koko listat (muistutukset, soittolistat, näytöt ja tarjoukset).
 import { useState } from "react";
@@ -19,6 +19,7 @@ import { RemindersTab } from "../sales/Suggestions";
 import { CallListsTab } from "../sales/CallLists";
 import { SlowSellers } from "../profit";
 import { todayIso } from "../sales/common";
+import { BestCallsHome, BestCallsTab } from "../smart";
 import type { Offer, Showing } from "../../../shared/sales";
 
 export type Scope = "me" | "all";
@@ -33,6 +34,7 @@ export function TodayView({ path }: { path: string }) {
   const setScope = (s: Scope) => { setScopeState(s); try { localStorage.setItem(SCOPE_KEY, s); } catch { /* ei tallennusta */ } };
   const tabs = [
     { to: "/", label: "Työlista", count: callsCount || null },
+    { to: "/tanaan/soitot", label: "Parhaat soitot" },
     { to: "/tanaan/muistutukset", label: "Muistutukset" },
     { to: "/tanaan/soittolistat", label: "Soittolistat" },
     { to: "/tanaan/naytot", label: "Näytöt ja tarjoukset" },
@@ -47,6 +49,7 @@ export function TodayView({ path }: { path: string }) {
         </div>
       )}>
       {sub === "" && <WorkList scope={scope} />}
+      {sub === "soitot" && <BestCallsTab />}
       {sub === "muistutukset" && <RemindersTab />}
       {sub === "soittolistat" && <div className="sl-page"><CallListsTab /></div>}
       {sub === "naytot" && (
@@ -88,6 +91,8 @@ function WorkList({ scope }: { scope: Scope }) {
         <Kpi n={todaysShowings.length} label="näyttöä kirjattavana tai tänään" to="/tanaan/naytot" />
         <Kpi n={openOffers.length} label="avointa tarjousta" to="/tanaan/naytot" />
       </section>
+
+      <BestCallsHome scope={scope} />
 
       <NewCalls />
 

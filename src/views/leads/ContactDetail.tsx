@@ -16,6 +16,7 @@ import { ContactAlertsBox } from "../alerts";
 import { OriginCard } from "../mdata/OriginCard";
 import { PersonalLinkCard } from "./PersonalLink";
 import { LeadCards } from "./LeadCards";
+import { ContactSmartBox } from "../smart";
 
 function InputProp({ label, value, type, onSave }: { label: string; value: string | null; type: string; onSave: (v: string | null) => Promise<boolean> }) {
   const [v, setV] = useState(value ?? "");
@@ -98,6 +99,7 @@ export function ContactDetail({ id }: { id: number }) {
             ))}
           </nav>
           {tab === "" && <>
+            <ContactSmartBox contactId={c.id} />
             <section>
               <div className="section-head">
                 <h3 className="section-title">Kiinnostukset ({c.leads.length})</h3>

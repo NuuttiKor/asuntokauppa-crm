@@ -51,7 +51,7 @@ const round1 = (n: number | null) => (n == null ? null : Math.round(n * 10) / 10
 // Asetukset ja oikeudet
 // ---------------------------------------------------------------------------
 
-async function loadSettings(db: D1Database): Promise<ProfitSettings> {
+export async function loadSettings(db: D1Database): Promise<ProfitSettings> {
   const r = await db.prepare("SELECT value FROM integration_state WHERE key = 'profit.settings'").first<{ value: string }>();
   return { ...DEFAULT_PROFIT_SETTINGS, ...parseJson<Partial<ProfitSettings>>(r?.value, {}) };
 }
@@ -82,7 +82,7 @@ interface DealRow {
 const PROP_COLS = `id, title, city, district, postal_code, address, status, owner_id, price, sale_price, property_type, room_count, rooms,
   size_m2, maintenance_fee, financing_fee, created_at, updated_at`;
 
-interface Computed {
+export interface Computed {
   rows: ProfitRow[];
   props: PropRow[];
   finance: Map<number, PropertyFinance>;
@@ -90,7 +90,7 @@ interface Computed {
   siteEvents: Map<number, SiteEvent[]>;
 }
 
-async function compute(db: D1Database, settings: ProfitSettings, money: boolean, onlyId?: number): Promise<Computed> {
+export async function compute(db: D1Database, settings: ProfitSettings, money: boolean, onlyId?: number): Promise<Computed> {
   // Ei myynnissä olevat omat kohteet (vuokrakohteet, autopaikat ym.) eivät kuulu myynnin kannattavuuteen.
   const where = onlyId ? "WHERE id = ?" : "WHERE holding_use IS NULL";
   const pWhere = onlyId ? "WHERE property_id = ?" : "";

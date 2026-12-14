@@ -203,7 +203,7 @@ async function refresh(db: D1Database, onlyProperty?: number) {
 let refreshing: Promise<void> | null = null;
 
 /** Päivitä ehdotukset, jos niihin vaikuttava tieto on muuttunut edellisestä kerrasta. */
-async function ensureFresh(db: D1Database) {
+export async function ensureFresh(db: D1Database) {
   const fp = await fingerprint(db);
   const prev = await db.prepare("SELECT value FROM integration_state WHERE key = 'suggestions.fingerprint'").first<{ value: string }>();
   if (prev?.value === fp) return;

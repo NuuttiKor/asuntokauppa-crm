@@ -7,6 +7,8 @@ import { CHANNEL_LABELS, type Channel, type ChannelRow } from "../../shared/mark
 import { autoChannels, mergeChannels } from "../marketingAuto";
 import type { User } from "../../shared/constants";
 import { ensureCallLists } from "../callLists";
+import { bestCallsFor } from "../smart";
+import { BEST_CALL_KIND_LABELS, type BestCallKind } from "../../shared/smart";
 
 export const CRM_URL_DEFAULT = "https://asuntokauppa-crm.ap-kodit.workers.dev";
 
@@ -230,6 +232,20 @@ export async function buildMorning(db: D1Database, user: User, crmUrl: string, n
       href: `${crmUrl}/kohteet/${s.property_id}`,
     })))));
     textBits.push(`${showings.results.length} näyttö${showings.results.length === 1 ? "" : "ä"}`);
+  }
+
+  // Päivän parhaat soitot (worker/smart.ts): sama lista kuin Tänään-sivun kärjessä
+  const best = await bestCallsFor(db, user, 5).catch((e) => { console.error("Parhaiden soittojen haku epäonnistui", e); return []; });
+  if (best.length) {
+    const BADGE: Partial<Record<BestCallKind, string>> = { heranyt: "#fdf1e3", ostovalmis: "#efe6fa", aiempi_ostaja: "#f3e6fa", tarjous: "#fde2d6" };
+    parts.push(section("Päivän parhaat soitot", rows(best.map((x) => ({
+      badge: BEST_CALL_KIND_LABELS[x.kind],
+      badgeColor: BADGE[x.kind] ?? MINT,
+      main: `${esc(x.contact.name || x.contact.email || x.contact.phone || "Nimetön")}${x.contact.phone ? ` · ${esc(x.contact.phone)}` : ""}`,
+      sub: [esc(x.why), x.offer ? esc(x.offer) : ""].filter(Boolean).join("<br>"),
+      href: `${crmUrl}/henkilot/${x.contact.id}`,
+    }))) + `<p style="margin:8px 0 0;font-size:13px;"><a href="${crmUrl}/tanaan/soitot" style="color:${GREEN};">Kaikki soittoehdotukset</a></p>`));
+    textBits.push(`${best.length} parasta soittoa`);
   }
 
   if (callDue.length) {
