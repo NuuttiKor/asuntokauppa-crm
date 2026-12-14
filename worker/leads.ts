@@ -206,13 +206,16 @@ async function findOrCreateContact(db: D1Database, input: ContactInput, userId: 
 
 type EventRow = ScoreEvent & { key: string };
 
+/** Kiinnostuksen merkin lomake pisteytyksen perusteluja varten (esim. "Latasi vuokrasopimuspohjan"). */
+const FORM_COL = "CASE WHEN e.type = 'interest_form' THEN json_extract(e.data, '$.form') END AS form";
+
 /** Hakee 30 päivän tapahtumat henkilöille (kaikki heidän kävijätunnisteensa) ryhmiteltynä. */
 async function eventsForContacts(db: D1Database, contactIds: number[]): Promise<Map<number, ScoreEvent[]>> {
   const map = new Map<number, ScoreEvent[]>();
   const ids = [...new Set(contactIds.filter((x) => x != null))];
   if (!ids.length) return map;
   const { results } = await db.prepare(
-    `SELECT v.contact_id AS cid, e.type, e.property_id, e.session_id, e.created_at
+    `SELECT v.contact_id AS cid, e.type, e.property_id, e.session_id, e.created_at, ${FORM_COL}
      FROM visitor_events e JOIN visitors v ON v.id = e.visitor_id
      WHERE v.contact_id IN (SELECT value FROM json_each(?)) AND e.created_at >= ?`,
   ).bind(JSON.stringify(ids), daysAgoIso(30)).all<ScoreEvent & { cid: number }>();
@@ -434,8 +437,8 @@ leadRoutes.post("/ingest/lead", requireIngestToken, async (c) => {
          ON CONFLICT(id) DO UPDATE SET contact_id = excluded.contact_id, last_seen = MAX(last_seen, excluded.last_seen)`,
       ).bind(visitorId, contact.id, ts, utm ? JSON.stringify(utm) : null),
       db.prepare(
-        "INSERT INTO visitor_events (visitor_id, type, property_id, url, session_id, data, created_at) VALUES (?, 'form_submit', ?, ?, ?, ?, ?)",
-      ).bind(visitorId, property?.id ?? null, clip(b.page_url, 1000), v?.last_session_id ?? null,
+        "INSERT INTO visitor_events (visitor_id, type, property_id, url, session_id, data, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+      ).bind(visitorId, formIntent(b.form as string | null) === "kiinnostus" ? "interest_form" : "form_submit", property?.id ?? null, clip(b.page_url, 1000), v?.last_session_id ?? null,
         b.form ? JSON.stringify({ form: clip(b.form, 100) }) : null, ts),
     ]);
   }
@@ -867,7 +870,7 @@ leadRoutes.get("/calls", async (c) => {
       recent.set(r.visitor_id, list);
     }
     const { results: ev } = await db.prepare(
-      `SELECT visitor_id, type, property_id, session_id, created_at FROM visitor_events
+      `SELECT visitor_id, type, property_id, session_id, created_at, ${FORM_COL} FROM visitor_events e
        WHERE created_at >= ? AND visitor_id IN (SELECT value FROM json_each(?))`,
     ).bind(since, ids).all<ScoreEvent & { visitor_id: string }>();
     for (const e of ev) {
@@ -992,7 +995,7 @@ leadRoutes.get("/properties/:id/interest", async (c) => {
   for (const v of viewers) groups.set(keyOf(v.visitor_id, v.contact_id), []);
   if (viewers.length) {
     const { results: ev } = await db.prepare(
-      `SELECT e.visitor_id, v.contact_id, e.type, e.property_id, e.session_id, e.created_at
+      `SELECT e.visitor_id, v.contact_id, e.type, e.property_id, e.session_id, e.created_at, ${FORM_COL}
        FROM visitor_events e JOIN visitors v ON v.id = e.visitor_id
        WHERE e.created_at >= ?1 AND (e.visitor_id IN (SELECT value FROM json_each(?2))
          OR v.contact_id IN (SELECT value FROM json_each(?3)))`,

@@ -26,6 +26,7 @@ const paths = {
   skip: "M4 4l8 8M12 4l-8 8",
   link: "M6.5 9.5l3-3M7 4.5l1-1a2.5 2.5 0 0 1 3.5 3.5l-1 1M9 11.5l-1 1A2.5 2.5 0 0 1 4.5 9l1-1",
   chat: "M2.5 3.5h11v7h-6l-3 2.5v-2.5h-2z",
+  download: "M8 2.5v7.5M4.8 7 8 10.2 11.2 7M3 13.5h10",
 } as const;
 export type LIconName = keyof typeof paths;
 
@@ -124,7 +125,17 @@ const EVENT_LABELS: Record<string, { label: string; icon: LIconName }> = {
   phone_click: { label: "Klikkasi puhelinnumeroa", icon: "phone" },
   email_click: { label: "Klikkasi sähköpostia", icon: "mail" },
   form_submit: { label: "Lähetti yhteydenottolomakkeen", icon: "form" },
+  interest_form: { label: "Kiinnostuksen merkki", icon: "download" },
 };
+
+/** Tapahtuman teksti: kiinnostuksen merkki (esim. asiakirjan lataus) kertoo, mitä henkilö teki. */
+function eventLabel(e: TimelineEvent): { label: string; icon: LIconName } {
+  const form = typeof e.data?.form === "string" ? e.data.form : null;
+  if (e.type === "interest_form") {
+    return { label: formLabel(form) ?? "Kiinnostuksen merkki", icon: form?.startsWith("lataus_") ? "download" : "form" };
+  }
+  return EVENT_LABELS[e.type] ?? { label: e.type, icon: "globe" };
+}
 
 /** Tapahtumat ryhmiteltynä käynneiksi (istunto + päivä). */
 export function VisitorTimeline({ events }: { events: TimelineEvent[] | null }) {
@@ -159,10 +170,10 @@ export function VisitorTimeline({ events }: { events: TimelineEvent[] | null }) 
             </div>
             <ul>
               {v.items.slice().reverse().map((e) => {
-                const meta = EVENT_LABELS[e.type] ?? { label: e.type, icon: "globe" as const };
+                const meta = eventLabel(e);
                 const strong = e.type === "phone_click" || e.type === "form_submit" || e.type === "email_click";
                 return (
-                  <li key={e.id} className={`vt-ev ${strong ? "vt-strong" : ""}`}>
+                  <li key={e.id} className={`vt-ev ${strong ? "vt-strong" : e.type === "interest_form" ? "vt-interest" : ""}`}>
                     <LIcon name={meta.icon} size={13} />
                     <span>{meta.label}</span>
                     {e.property_id && e.property_title

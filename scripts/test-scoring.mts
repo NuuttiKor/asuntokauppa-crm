@@ -1,4 +1,4 @@
-// Pisteytyksen testit. Aja: node --experimental-strip-types scripts/test-scoring.mts
+// Pisteytyksen testit. Aja: npx esbuild scripts/test-scoring.mts --bundle --platform=node --format=esm --log-level=warning | node --input-type=module
 import assert from "node:assert/strict";
 import { computeLeadScore, warmthFor, type ScoreEvent } from "../worker/scoring.ts";
 
@@ -119,6 +119,24 @@ test("uutiskirjeen avaukset ja klikit nostavat pisteitä ilman sivustokäyntejä
 test("uutiskirje ei vääristä sivustokäyntien päivä- ja istuntolaskuja", () => {
   const s = computeLeadScore([ev("pageview", 1, null, "a"), ev("newsletter_open", 2), ev("newsletter_open", 3)], { now: NOW });
   assert.ok(!s.reasons.some((r) => r.includes("eri päivänä")), s.reasons.join(" | "));
+});
+
+test("vuokrasopimuspohjan lataus ei ole yhteydenottopyyntö", () => {
+  const dl: ScoreEvent = { ...ev("interest_form", 0, null, "a"), form: "lataus_vuokrasopimuspohja" };
+  const s = computeLeadScore([dl, ev("pageview", 0, null, "a")], { now: NOW });
+  assert.ok(s.reasons.includes("Latasi vuokrasopimuspohjan"), s.reasons.join(" | "));
+  assert.ok(!s.reasons.some((r) => r.includes("yhteydenotto")), s.reasons.join(" | "));
+  const contact = computeLeadScore([ev("form_submit", 0, null, "a"), ev("pageview", 0, null, "a")], { now: NOW });
+  assert.ok(s.score < contact.score, `${s.score} < ${contact.score}`);
+});
+
+test("kiinnostuksen merkit yhteensä enintään 12 pistettä", () => {
+  const forms = ["lataus_vuokrasopimuspohja", "lataus_asiakirjapohjat", "laskuri_vuokratuotto", "uutiskirje_sijoittajadiilit"];
+  const evs = forms.map((form) => ({ ...ev("interest_form", 0, null, "a"), form }));
+  const base = computeLeadScore([ev("pageview", 0, null, "a")], { now: NOW });
+  const s = computeLeadScore([...evs, ev("pageview", 0, null, "a")], { now: NOW });
+  assert.ok(s.score - base.score <= 12, `${s.score} - ${base.score}`);
+  assert.ok(s.reasons.includes("Latasi asiakirjapohjat"), s.reasons.join(" | "));
 });
 
 console.log(`\n${passed} testiä ok`);

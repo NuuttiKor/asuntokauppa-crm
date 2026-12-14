@@ -138,7 +138,8 @@ async function contactEvents(db: D1Database, ids: number[]): Promise<Map<number,
   const since = daysAgoIso(30);
   const [{ results: site }, { results: mail }] = await Promise.all([
     db.prepare(
-      `SELECT v.contact_id AS cid, e.type, e.property_id, e.session_id, e.created_at
+      `SELECT v.contact_id AS cid, e.type, e.property_id, e.session_id, e.created_at,
+              CASE WHEN e.type = 'interest_form' THEN json_extract(e.data, '$.form') END AS form
        FROM visitor_events e JOIN visitors v ON v.id = e.visitor_id
        WHERE v.contact_id IN (SELECT value FROM json_each(?)) AND e.created_at >= ?`,
     ).bind(JSON.stringify(ids), since).all<ScoreEvent & { cid: number }>(),
