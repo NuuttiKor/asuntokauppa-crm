@@ -22,6 +22,7 @@ import { adSignals } from "./adSignals/routes";
 import { maybeSignalsSync } from "./adSignals/run";
 import { propertySyncIngest, notifySite, affectsSite, isNative, parseCrmFields } from "./propertySync";
 import { publishRoutes, publishIngest } from "./sitePublish";
+import { portal, portalIngest } from "./portal";
 import { holdings, applyHolding, HoldingError, getHoldingUses } from "./holdings";
 import { addressKey, addressOnlyKey, resolveHoldingUse } from "../shared/propertyImport";
 import { holdingLabel } from "../shared/holdings";
@@ -120,6 +121,8 @@ app.route("/ingest/mdata", mdataIngest);
 app.route("/ingest/alerts", alertsIngest);
 // Vuokralaisten yhteydenotot sivustolta ja myöhemmin portaaleista, ks. worker/rentals.ts
 app.route("/ingest/rentals", rentalsIngest);
+// Asiakkaan Oma salkku sivustolla (lisäosa kutsuu palvelimelta), ks. worker/portal.ts
+app.route("/ingest/portal", portalIngest);
 
 // ---------------------------------------------------------------------------
 // Kirjautunut käyttäjä
@@ -668,6 +671,8 @@ app.route("/digests", digests);
 app.route("/profit", profit);
 // Omat kohteet, jotka eivät ole myynnissä: käyttötapojen lista, ks. worker/holdings.ts
 app.route("/holdings", holdings);
+// Oma salkku: kutsut ja asiakkaan tiedot myyjälle, ks. worker/portal.ts
+app.route("/portal", portal);
 // Konversiot ja yleisöt Google Adsiin ja Metaan, ks. worker/adSignals/routes.ts
 app.route("/ad-signals", adSignals);
 

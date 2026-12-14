@@ -247,11 +247,28 @@ tai liitä sisältö, tarkista arvatut sarakkeet ja 20 rivin esikatselu ja paina
   (`{ "source": "...", "rows": [...] }`, enintään 200 riviä kerralla; käyttöliittymä lähettää pienemmissä erissä).
 - Esimerkkitiedostot: `scripts/samples/`.
 
+### Oma salkku (asiakkaan näkymä sivustolla)
+
+Kutsutut sijoittajat näkevät asuntokauppa.comissa omat ostamansa asunnot, voivat kertoa vuokran, vastikkeen ja
+sijoitussuunnitelmansa ja näkevät heille sopivat myynnissä olevat kohteet. Koodi: `worker/portal.ts`, `shared/portal.ts`,
+`src/views/portal/`, migraatio `2100_oma_salkku.sql`.
+
+- Pääsy vain kutsulla: henkilön sivu › Yleiskuva › *Oma salkku* › *Kutsu*, tai *Asiakkaat › Oma salkku* (kutsuttavat ostajat).
+  *Sulje pääsy* kirjaa asiakkaan heti ulos.
+- Sivusto (WP-lisäosa) kutsuu palvelimelta `POST /api/ingest/portal/*` (Bearer `INGEST_TOKEN`): `login-request`
+  (palauttaa kertakäyttöisen tunnisteen, jonka lisäosa lähettää sähköpostilla, 30 min), `login` (istunto 30 pv),
+  `logout`, `me`, `holding`, `profile`, `ask`. Tunnisteista tallennetaan vain SHA-256-tiiviste.
+- Asiakkaalle EI näytetä hankintahintoja, kuluja, muistiinpanoja, pyyntihintoja, lämpöpisteitä eikä muiden tietoja.
+- Sijoitussuunnitelma tallentuu hakutoiveisiin (`buyer_profiles`, `updated_by` NULL = asiakas). *Kysy tästä* luo liidin
+  (`source` lomake, `form` oma_salkku) ja seuraavan askeleen "Soita" samalle päivälle.
+- Sivuston osoite: `integration_state` `portal.url`, oletus `WP_SITE_URL` + `/oma-salkku/`.
+
 ### Testit
 
 ```bash
 node --experimental-strip-types scripts/test-activecampaign.ts   # AC-synkronointi, fetch jäljitelty
 node --experimental-strip-types scripts/test-csv.ts              # CSV-jäsennin ja sarakkeiden kohdistus
+node --experimental-strip-types scripts/test-portal.ts           # Oma salkku: tuotto, yhteenveto, syötteet
 node --experimental-strip-types scripts/test-import-e2e.ts http://127.0.0.1:5173   # kehityspalvelinta vasten
 ```
 

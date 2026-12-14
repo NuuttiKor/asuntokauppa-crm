@@ -1,0 +1,22 @@
+/* Oma salkku (henkilön sivu ja Asiakkaat › Oma salkku) */
+.po-box .section-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.po-lead { margin: 0; line-height: 1.5; }
+.po-meta, .po-sum, .po-told { display: flex; gap: 4px 14px; flex-wrap: wrap; }
+.po-pill { font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px; white-space: nowrap; }
+.po-aktiivinen { background: var(--brand-mint); color: var(--brand); }
+.po-kutsuttu { background: #fdf1e3; color: #8a4b08; }
+.po-suljettu, .po-none { background: var(--bg-2); color: var(--text-2); }
+.po-holdings, .po-cands { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.po-holding { display: flex; flex-direction: column; gap: 4px; padding: 8px 0; border-top: 1px solid var(--border); }
+.po-holding:first-child { border-top: 0; }
+.po-flag { color: #8a4b08; font-weight: 600; }
+.po-page { display: flex; flex-direction: column; gap: 12px; }
+.po-page > .sl-box { margin: 12px 24px 0; }
+.po-table-wrap { overflow-x: auto; }
+.po-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.po-table th { text-align: left; font-weight: 600; color: var(--text-2); padding: 6px 8px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+.po-table td { padding: 8px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+.po-off { opacity: .6; }
+.po-cands li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 0; border-top: 1px solid var(--border); }
+.po-cands li:first-child { border-top: 0; }
+@media (max-width: 720px) { .po-page > .sl-box { margin: 12px 12px 0; } }

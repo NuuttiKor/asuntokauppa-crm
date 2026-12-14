@@ -13,6 +13,7 @@ import { ContactActions, LIcon, NewLeadModal, ScoreCard, VisitorTimeline, fmtPho
 import { ContactAvatar } from "./ContactsView";
 import { BuyerProfileBox, MatchingProperties, PersonSales } from "../sales";
 import { ContactAlertsBox } from "../alerts";
+import { ContactPortalBox } from "../portal";
 import { OriginCard } from "../mdata/OriginCard";
 import { PersonalLinkCard } from "./PersonalLink";
 import { LeadCards } from "./LeadCards";
@@ -105,6 +106,7 @@ export function ContactDetail({ id }: { id: number }) {
               </div>
               <LeadCards leads={c.leads} onChanged={(l) => setData({ ...c, leads: c.leads.map((x) => (x.id === l.id ? { ...x, ...l } : x)) })} />
             </section>
+            <ContactPortalBox contactId={c.id} name={c.name} email={c.email} />
             <BuyerProfileBox contactId={c.id} />
             <MatchingProperties contactId={c.id} />
             <ContactAlertsBox contactId={c.id} />

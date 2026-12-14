@@ -67,6 +67,7 @@ export const FORM_LABELS: Record<string, string> = {
   hakuvahti_klikki: "Avasi kohteen hakuvahtiviestistä",
   hakuvahti_sopii: "Kohde sopii hakuvahtiin",
   suosikki: "Tallensi kohteen suosikiksi",
+  oma_salkku: "Kysyi kohteesta Omassa salkussa",
 };
 
 /** Kiinnostuksen merkin ryhmä (Raportit → Lähteet). */
