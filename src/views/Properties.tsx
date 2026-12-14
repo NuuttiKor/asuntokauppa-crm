@@ -7,6 +7,7 @@ import { PROPERTY_STATUSES, PROPERTY_STATUS_LABELS, type PropertyStatus } from "
 import { HOLDING_LABEL } from "../../shared/holdings";
 import { HoldingsList } from "./holdings";
 import { NewPropertyModal } from "../components/NewProperty";
+import { DuplicatesPanel } from "./properties/Duplicates";
 
 // "Ei myynnissä" -välilehti: omat kohteet, jotka eivät ole myynnissä (vuokrakohteet, autopaikat ym.).
 // Osoite /kohteet#ei-myynnissa avaa sen suoraan.
@@ -68,6 +69,7 @@ export function PropertiesView({ onNew }: { onNew: () => void }) {
         <input className="search hide-mobile" placeholder="Hae osoitteella…" value={q} onChange={(e) => setQ(e.target.value)} />
         <button className="btn btn-primary hide-mobile" onClick={status === HOLDING_TAB ? () => setNewHolding(true) : onNew}><Icon name="plus" size={14} />Uusi kohde</button>
       </header>
+      <DuplicatesPanel />
       {status === HOLDING_TAB ? (
         <HoldingsList q={q} onNew={() => setNewHolding(true)} />
       ) : visible.length === 0 ? (

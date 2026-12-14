@@ -252,6 +252,7 @@ tai liitä sisältö, tarkista arvatut sarakkeet ja 20 rivin esikatselu ja paina
 ```bash
 node --experimental-strip-types scripts/test-activecampaign.ts   # AC-synkronointi, fetch jäljitelty
 node --experimental-strip-types scripts/test-csv.ts              # CSV-jäsennin ja sarakkeiden kohdistus
+node --experimental-strip-types scripts/test-merge-tables.ts     # tuplakohteiden yhdistäminen kattaa kaikki taulut
 node --experimental-strip-types scripts/test-import-e2e.ts http://127.0.0.1:5173   # kehityspalvelinta vasten
 ```
 

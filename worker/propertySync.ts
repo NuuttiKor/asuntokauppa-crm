@@ -18,6 +18,7 @@ import { ingestHistory } from "./siteHistory";
 import { previewData } from "./propertyPreview";
 import { feedMedia } from "./propertyFiles";
 import { sameApartment } from "../shared/propertyImport";
+import { autoMergeDuplicates } from "./propertyMerge";
 
 type Env = { DB: D1Database; INGEST_TOKEN?: string; WP_SITE_URL?: string };
 type C = Context<{ Bindings: Env }>;
@@ -180,11 +181,13 @@ propertySyncIngest.post("/sync", async (c) => {
     ).bind(body.site_url.replace(/\/+$/, "").slice(0, 200), ts));
   }
   for (let i = 0; i < stmts.length; i += 50) await c.env.DB.batch(stmts.slice(i, i + 50));
+  // Sivustokohteen ja taulukosta tuodun kohteen varmat tuplat yhdistetään (worker/propertyMerge.ts).
+  const dups = await autoMergeDuplicates(c.env.DB).catch((e) => { console.error("tuplien yhdistäminen", e); return { merged: 0, maybe: 0 }; });
   await c.env.DB.prepare(
     `INSERT INTO integration_state (key, value, updated_at) VALUES ('wp.properties_sync', ?, ?)
      ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
-  ).bind(JSON.stringify({ created, updated, unchanged, skipped, count: seen.size, removed: gone.removed, returned, held: gone.held }), ts).run().catch(() => {});
-  return c.json({ ok: true, created, updated, unchanged, skipped, removed: gone.removed, returned, held: gone.held });
+  ).bind(JSON.stringify({ created, updated, unchanged, skipped, count: seen.size, removed: gone.removed, returned, held: gone.held, merged: dups.merged }), ts).run().catch(() => {});
+  return c.json({ ok: true, created, updated, unchanged, skipped, removed: gone.removed, returned, held: gone.held, merged: dups.merged });
 });
 
 // Lähteet, joiden koko kohdelista on tässä lähetyksessä. Lisäosan haku palauttaa lähteestä joko kaikki

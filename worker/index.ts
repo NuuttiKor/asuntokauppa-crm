@@ -5,6 +5,7 @@ import { createPreview } from "./propertyPreview";
 import { apiSecurityHeaders, auditTarget, ingestTokenOk, isLocalRequest, sameOriginOnly, writeAudit } from "./security";
 import { ensureMigrated } from "./migrate";
 import { leadRoutes } from "./leads";
+import { propertyMergeRoutes } from "./propertyMerge";
 import integrationRoutes from "./integrations/routes";
 import { marketing, marketingIngest } from "./marketing";
 import contracts from "./contracts";
@@ -246,6 +247,7 @@ app.use("*", async (c, next) => {
 app.get("/me", (c) => c.json(c.get("user")));
 
 app.route("/", leadRoutes);
+app.route("/", propertyMergeRoutes);
 
 // ---------------------------------------------------------------------------
 // Käyttäjät
@@ -351,6 +353,12 @@ app.post("/properties", async (c) => {
   // Ei myynnissä oleva oma kohde (vuokrakohde, autopaikka ym.), ks. worker/holdings.ts
   const holdingText = await holdingRules(c, null, data);
   if (data.holding_use) data.web_published = 0;
+  // Sama asunto eri kirjoitusasulla ("as 38" / "A 38") on jo CRM:ssä: ei luoda tuplaa.
+  if (data.address) {
+    const { results: all } = await c.env.DB.prepare("SELECT id, title, address, city FROM properties").all<{ id: number; title: string; address: string | null; city: string | null }>();
+    const same = all.find((p) => sameApartment(p, { address: data.address, city: data.city }));
+    if (same) throw new HttpError(409, `Sama asunto on jo CRM:ssä: ${same.title}. Avaa se Kohteet-sivulta hakemalla osoitteella.`);
+  }
   const cols = Object.keys(data);
   const row = await c.env.DB.prepare(
     `INSERT INTO properties (${[...cols, "created_by", "source"].join(", ")})

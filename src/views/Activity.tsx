@@ -22,7 +22,8 @@ export function ActivityFeed({ limit = 100 }: { limit?: number }) {
     if (a.action === "imported") return ({ issue: "toi tehtävän", contact: "toi henkilön" } as Record<string, string>)[a.entity_type] ?? "toi kohteen";
     if (a.action === "marketing") return `${String(a.changes?.kuvaus?.[1] ?? "päivitti markkinointia")} –`;
     if (a.action === "commented") return "kommentoi";
-    if (a.action === "deleted") return a.entity_type === "idea" ? "poisti idean" : "poisti tehtävän";
+    if (a.action === "deleted") return ({ idea: "poisti idean", property: "poisti kohteen" } as Record<string, string>)[a.entity_type] ?? "poisti tehtävän";
+    if (a.action === "merged") return `${String(a.changes?.kuvaus?.[1] ?? "yhdisti tuplakohteen")} –`;
     if (a.action === "updated" && a.changes)
       return visibleChanges(a.changes).map(([f, [, to]]) => describe(a.entity_type, f, to)).join(", ") + " –";
     return a.action;

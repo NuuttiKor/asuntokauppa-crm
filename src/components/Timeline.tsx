@@ -122,6 +122,7 @@ export function Timeline({ entityType, entityId, refreshKey }: { entityType: "is
                   ? (it.a.changes?.source?.[1] === "activecampaign" ? "toi henkilön ActiveCampaignista" : "toi henkilön")
                   : entityType === "issue" ? "toi tehtävän" : "toi kohteen")}
                 {it.a.action === "marketing" && String(it.a.changes?.kuvaus?.[1] ?? "päivitti markkinointia")}
+                {it.a.action === "merged" && String(it.a.changes?.kuvaus?.[1] ?? "yhdisti tuplakohteen")}
                 {it.a.action === "updated" && it.a.changes &&
                   visibleChanges(it.a.changes).map(([f, [, to]]) => describe(entityType, f, to)).join(", ")}
               </span>

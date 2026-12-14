@@ -54,3 +54,22 @@ export function sameApartment(a: { address: unknown; city?: unknown }, b: { addr
   if (!pa.apt && !pa.stair && !pb.stair) return false; // pelkkä talo: ei tiedetä, mikä asunto
   return !pa.stair || !pb.stair || pa.stair === pb.stair;
 }
+
+/**
+ * Kahden kohteen osoitteiden suhde tuplien etsintään:
+ * - "same": sama asunto (ks. sameApartment), voidaan yhdistää automaattisesti
+ * - "maybe": sama talo, mutta toisesta puuttuu asunnon numero (esim. "Kalevankatu 8" ja "Kalevankatu 8 as 66")
+ * - "different": eri asunto tai eri talo
+ */
+export function apartmentRelation(a: { address: unknown; city?: unknown }, b: { address: unknown; city?: unknown }): "same" | "maybe" | "different" {
+  const ca = String(a.city ?? "").trim().toLowerCase();
+  const cb = String(b.city ?? "").trim().toLowerCase();
+  if (ca && cb && ca !== cb) return "different";
+  const pa = parseAddress(a.address);
+  const pb = parseAddress(b.address);
+  if (!pa || !pb || pa.street !== pb.street || pa.num !== pb.num) return "different";
+  if (sameApartment(a, b)) return "same";
+  if (pa.apt && pb.apt) return "different";
+  if (pa.stair && pb.stair && pa.stair !== pb.stair) return "different";
+  return "maybe";
+}
