@@ -21,6 +21,7 @@ import { SYNC_FIELDS, statusToSite } from "../../shared/propertySync";
 import { EditableField, type Field } from "../components/EditableField";
 import { ListingPageTab } from "./listing";
 import { PropertyRentalTab } from "./rentals";
+import { PropertyHealth } from "./smart";
 import { PropertyPortalsTab } from "./portals";
 
 const FIELDS: Field[] = [
@@ -186,6 +187,7 @@ export function PropertyDetail({ id, tab = "", onNewIssue }: { id: number; tab?:
           {cur === "" && <>
             {p.image_url && <img className="detail-cover" src={p.image_url} alt="" loading="lazy" />}
             {p.holding_use ? <PropertyHoldingBox p={p} save={save} /> : <WebsiteBox p={p} save={save} />}
+            {!p.holding_use && (p.status === "markkinoinnissa" || p.status === "tuleva") && <PropertyHealth propertyId={p.id} />}
             {!p.holding_use && <ViewsChart propertyId={p.id} total={p.views_total ?? 0} week={p.views_7d ?? 0} />}
             <section>
               <div className="section-head">

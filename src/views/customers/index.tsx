@@ -8,6 +8,7 @@ import { CallsView } from "../leads/CallsView";
 import { BuyersTab } from "../sales/Buyers";
 import { AlertsTab } from "../alerts";
 import { ApplicantsView } from "../rentals";
+import { InvestorsTab } from "../smart";
 
 export function CustomersView({ path, onNewLead }: { path: string; onNewLead: () => void }) {
   const callsCount = useCallsCount();
@@ -16,6 +17,7 @@ export function CustomersView({ path, onNewLead }: { path: string; onNewLead: ()
     { to: "/asiakkaat/putki", label: "Myyntiputki" },
     { to: "/asiakkaat/puhelut", label: "Puhelut", count: callsCount || null },
     { to: "/asiakkaat/ostaneet", label: "Ostaneet" },
+    { to: "/asiakkaat/sijoittajat", label: "Sijoittajat" },
     { to: "/asiakkaat/hakuvahdit", label: "Hakuvahdit" },
     { to: "/asiakkaat/vuokralaiset", label: "Vuokralaiset" },
   ];
@@ -26,6 +28,7 @@ export function CustomersView({ path, onNewLead }: { path: string; onNewLead: ()
       {sub === "putki" && <LeadsView onNew={onNewLead} />}
       {sub === "puhelut" && <CallsView />}
       {sub === "ostaneet" && <div className="sl-page"><BuyersTab /></div>}
+      {sub === "sijoittajat" && <InvestorsTab />}
       {sub === "hakuvahdit" && <div className="sl-page"><AlertsTab /></div>}
       {sub === "vuokralaiset" && <ApplicantsView />}
     </SectionShell>

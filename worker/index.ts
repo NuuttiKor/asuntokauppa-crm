@@ -24,6 +24,7 @@ import { maybeSignalsSync } from "./adSignals/run";
 import { propertySyncIngest, notifySite, affectsSite, isNative, parseCrmFields } from "./propertySync";
 import { publishRoutes, publishIngest } from "./sitePublish";
 import { holdings, applyHolding, HoldingError, getHoldingUses } from "./holdings";
+import { smart } from "./smart";
 import { addressKey, addressOnlyKey, resolveHoldingUse } from "../shared/propertyImport";
 import { holdingLabel } from "../shared/holdings";
 import { SYNC_COLUMNS, crmSiteRef } from "../shared/propertySync";
@@ -675,6 +676,8 @@ app.route("/profit", profit);
 app.route("/holdings", holdings);
 // Konversiot ja yleisöt Google Adsiin ja Metaan, ks. worker/adSignals/routes.ts
 app.route("/ad-signals", adSignals);
+// Fiksut ehdotukset: päivän parhaat soitot, heräsi taas, ostorytmi ja kohteen terveystarkastus, ks. worker/smart.ts
+app.route("/smart", smart);
 
 app.all("*", (c) => c.json({ error: "Ei löytynyt" }, 404));
 
