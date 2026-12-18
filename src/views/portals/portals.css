@@ -1,0 +1,21 @@
+/* Kohteen Portaalit-välilehti ja Asetukset → Portaalit. Luokat alkavat pp-. */
+.pp { display: flex; flex-direction: column; gap: 14px; max-width: 980px; }
+.pp-intro { margin: 0; line-height: 1.55; }
+.pp-warn { margin: 0; padding: 8px 12px; border-radius: 8px; background: #fff4d6; color: #5c4400; line-height: 1.5; }
+@media (prefers-color-scheme: dark) { .pp-warn { background: #3a3220; color: #f3dfa6; } }
+.pp-portals { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; }
+.pp-card { display: flex; flex-direction: column; gap: 6px; padding: 12px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); }
+.pp-card.pp-on { border-color: var(--brand-green, #06402b); }
+.pp-card p { margin: 0; }
+.pp-card .btn { align-self: flex-start; }
+.pp-card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.pp-reason { color: var(--text-2); }
+.pp-missing { color: #8a3b00; line-height: 1.45; }
+@media (prefers-color-scheme: dark) { .pp-missing { color: #f0b37e; } }
+.pp-wide { grid-column: 1 / -1; }
+.pp select { height: 32px; min-width: 0; width: 100%; }
+.pp-feed { display: flex; flex-direction: column; gap: 6px; padding-top: 10px; border-top: 1px solid var(--border); }
+.pp-feed:first-of-type { border-top: 0; padding-top: 0; }
+.pp-feed-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.pp-feed-head h3 { margin: 0; font-size: 14px; }
+.pp-url code { overflow-wrap: anywhere; font-size: 12px; }
