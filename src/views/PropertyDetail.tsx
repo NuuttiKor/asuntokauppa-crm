@@ -22,6 +22,7 @@ import { EditableField, type Field } from "../components/EditableField";
 import { ListingPageTab } from "./listing";
 import { PropertyRentalTab } from "./rentals";
 import { PropertyHealth } from "./smart";
+import { PropertyPortalsTab } from "./portals";
 
 const FIELDS: Field[] = [
   { key: "address", label: "Osoite" },
@@ -128,6 +129,7 @@ const TABS = [
   { key: "", label: "Yleiskuva" },
   { key: "myyntisivu", label: "Myyntisivu" },
   { key: "vuokraus", label: "Vuokraus" },
+  { key: "portaalit", label: "Portaalit" },
   { key: "ostajat", label: "Ostajat" },
   { key: "markkinointi", label: "Markkinointi" },
   { key: "talous", label: "Talous" },
@@ -197,6 +199,7 @@ export function PropertyDetail({ id, tab = "", onNewIssue }: { id: number; tab?:
           </>}
           {cur === "myyntisivu" && <ListingPageTab p={p} save={save} />}
           {cur === "vuokraus" && <PropertyRentalTab p={p} />}
+          {cur === "portaalit" && <PropertyPortalsTab p={p} save={save} />}
           {cur === "ostajat" && <>
             <PropertyInterest propertyId={p.id} />
             <PropertySales propertyId={p.id} />
