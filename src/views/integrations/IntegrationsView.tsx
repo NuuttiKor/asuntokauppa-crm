@@ -3,6 +3,7 @@ import { StatusPage } from "./Status";
 import { ImportPage } from "./Import";
 import { DigestSettingsPage } from "../digests/DigestSettings";
 import { AdSignalsSettingsPage } from "../adsignals/AdSignalsSettings";
+import { PortalSettingsPage } from "../portals/PortalSettings";
 import { EmailQualityPage } from "../leads/EmailQuality";
 import { TeamView } from "../Team";
 import { DocumentsTab } from "../sales";
@@ -15,11 +16,12 @@ const TABS = [
   { key: "drive", to: "/asetukset/drive", label: "Google Drive" },
   { key: "koosteet", to: "/asetukset/koosteet", label: "Koosteet" },
   { key: "mainosalustat", to: "/asetukset/mainosalustat", label: "Mainosalustat" },
+  { key: "portaalit", to: "/asetukset/portaalit", label: "Portaalit" },
   { key: "roskaposti", to: "/asetukset/roskaposti", label: "Roskapostisuoja" },
   { key: "tiimi", to: "/asetukset/tiimi", label: "Tiimi" },
 ] as const;
 
-// Asetukset-osio: integraatiot, tuonti, Drive, koosteet, mainosalustat, roskapostisuoja ja tiimi.
+// Asetukset-osio: integraatiot, tuonti, Drive, koosteet, mainosalustat, portaalit, roskapostisuoja ja tiimi.
 export function IntegrationsView({ path }: { path: string }) {
   const tab = TABS.find((t) => t.key !== "tila" && path.startsWith(t.to))?.key ?? "tila";
   return (
@@ -31,7 +33,7 @@ export function IntegrationsView({ path }: { path: string }) {
         </div>
       </header>
       {tab === "tila" ? <StatusPage /> : tab === "roskaposti" ? <EmailQualityPage /> : tab === "koosteet" ? <DigestSettingsPage />
-        : tab === "mainosalustat" ? <AdSignalsSettingsPage /> : tab === "tiimi" ? <div className="embed-nohead"><TeamView /></div>
+        : tab === "mainosalustat" ? <AdSignalsSettingsPage /> : tab === "portaalit" ? <PortalSettingsPage /> : tab === "tiimi" ? <div className="embed-nohead"><TeamView /></div>
         : tab === "drive" ? <div className="sl-page"><DocumentsTab /></div> : <ImportPage />}
     </>
   );

@@ -13,6 +13,7 @@ import sales from "./sales";
 import { alerts, alertsIngest } from "./alerts";
 import ideas from "./ideas";
 import { rentals, rentalsIngest } from "./rentals";
+import { portals, portalsIngest } from "./portals/routes";
 import { emailQuality } from "./emailQuality/routes";
 import { mdata, mdataIngest } from "./mdata/routes";
 import { maybeBackgroundSync, runScheduled } from "./mdata/cron";
@@ -120,6 +121,8 @@ app.route("/ingest/mdata", mdataIngest);
 app.route("/ingest/alerts", alertsIngest);
 // Vuokralaisten yhteydenotot sivustolta ja myöhemmin portaaleista, ks. worker/rentals.ts
 app.route("/ingest/rentals", rentalsIngest);
+// Etuovi, Oikotie ja Vuokraovi hakevat kohteet täältä, ks. worker/portals/routes.ts
+app.route("/ingest/portals", portalsIngest);
 
 // ---------------------------------------------------------------------------
 // Kirjautunut käyttäjä
@@ -658,6 +661,8 @@ app.route("/alerts", alerts);
 app.route("/ideas", ideas);
 // Vuokrailmoitukset ja vuokralaiset, ks. worker/rentals.ts
 app.route("/rentals", rentals);
+// Portaalijulkaisu (Etuovi, Oikotie, Vuokraovi)
+app.route("/portals", portals);
 // Feikki- ja bottiosoitteiden tarkistus, ks. worker/emailQuality/routes.ts
 app.route("/email-quality", emailQuality);
 
