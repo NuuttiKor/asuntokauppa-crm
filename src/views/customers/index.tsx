@@ -8,6 +8,7 @@ import { CallsView } from "../leads/CallsView";
 import { BuyersTab } from "../sales/Buyers";
 import { AlertsTab } from "../alerts";
 import { ApplicantsView } from "../rentals";
+import { PortalTab } from "../portal";
 
 export function CustomersView({ path, onNewLead }: { path: string; onNewLead: () => void }) {
   const callsCount = useCallsCount();
@@ -18,6 +19,7 @@ export function CustomersView({ path, onNewLead }: { path: string; onNewLead: ()
     { to: "/asiakkaat/ostaneet", label: "Ostaneet" },
     { to: "/asiakkaat/hakuvahdit", label: "Hakuvahdit" },
     { to: "/asiakkaat/vuokralaiset", label: "Vuokralaiset" },
+    { to: "/asiakkaat/oma-salkku", label: "Oma salkku" },
   ];
   const sub = path.split("/")[2] ?? "";
   return (
@@ -28,6 +30,7 @@ export function CustomersView({ path, onNewLead }: { path: string; onNewLead: ()
       {sub === "ostaneet" && <div className="sl-page"><BuyersTab /></div>}
       {sub === "hakuvahdit" && <div className="sl-page"><AlertsTab /></div>}
       {sub === "vuokralaiset" && <ApplicantsView />}
+      {sub === "oma-salkku" && <div className="sl-page"><PortalTab /></div>}
     </SectionShell>
   );
 }
